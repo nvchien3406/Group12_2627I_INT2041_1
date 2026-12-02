@@ -1,10 +1,29 @@
 import {PdfViewer} from "./pdf_viewer.js?v=presentation-1";
 import {CameraClient} from "./camera_client.js";
+import {ScrollRenderer} from "./scroll_renderer.js";
+import {AnnotationStore, exportAnnotatedPdf} from './annotation_store.js';
+import {NoteController} from './note_controller.js';
 
 const $ = id => document.getElementById(id);
 const viewer = new PdfViewer($("pdfStage"), $("canvasHost"));
 let importBusy = false, cameraBusy = false, serverReady = false, cameraState = "stopped";
 let previewSession = null;
+let noteMode = false, interactionBusy = false, exporting = false, interactionTicket = 0;
+const annotations = new AnnotationStore(() => controls(), message => showError(message));
+const notes = new NoteController($("pdfStage"), annotations, message => {
+  if ($("noteStatus").textContent !== message) $("noteStatus").textContent = message;
+});
+viewer.onDocument = ({documentId, pageCount}) => annotations.load(documentId, pageCount);
+viewer.onBeforeRender = () => {
+  notes.setEnabled(false);
+  camera.controlReady = false;
+  interactionBusy = !!camera.sessionId;
+  interactionTicket++;
+};
+viewer.onRendered = page => {
+  notes.mount(page);
+  queueMicrotask(() => syncInteraction());
+};
 
 function showError(message = "") {
   $("errorBanner").textContent = message;
@@ -12,7 +31,15 @@ function showError(message = "") {
 }
 function controls() {
   const loaded = viewer.currentPage > 0;
-  const blocked = !loaded || importBusy || viewer.busy;
+  const blocked = !loaded || importBusy || viewer.busy || exporting;
+  $("readModeButton").disabled = blocked;
+  $("noteModeButton").disabled = blocked;
+  $("readModeButton").setAttribute('aria-pressed', String(!noteMode));
+  $("noteModeButton").setAttribute('aria-pressed', String(noteMode));
+  $("noteTools").hidden = !noteMode;
+  for (const id of ['notePen', 'noteEraser', 'noteColor', 'noteWidth']) $(id).disabled = blocked;
+  $("noteUndo").disabled = blocked || !annotations.canUndo(viewer.currentPage);
+  $("noteExport").disabled = blocked || !annotations.hasNotes;
   $("viewMode").disabled = blocked;
   $("presentationButton").disabled = blocked && !document.body.classList.contains("presentation-mode");
   $("zoomOut").disabled = blocked || viewer.scale <= 0.25;
@@ -23,7 +50,8 @@ function controls() {
     ? "Vừa chiều rộng · Cuộn dọc để đọc hết trang; ← → để đổi trang."
     : viewer.effectiveMode === "custom" ? "Thu/phóng tùy chỉnh · Cuộn để xem phần ngoài khung."
     : "Vừa toàn bộ trang · ← → để đổi trang.";
-  $("pdfInput").disabled = importBusy;
+  if (loaded && noteMode) $("viewHint").textContent = "Note · Cử chỉ cuộn đã tắt. Dùng thanh cuộn/nút đổi trang hoặc chọn Đọc để cuộn bằng tay.";
+  $("pdfInput").disabled = importBusy || exporting;
   $("previousPage").disabled = importBusy || viewer.busy || !loaded || viewer.currentPage <= 1;
   $("nextPage").disabled = importBusy || viewer.busy || !loaded || viewer.currentPage >= viewer.totalPages;
   $("cameraButton").disabled = cameraBusy || importBusy || !loaded || !serverReady;
@@ -35,13 +63,23 @@ function controls() {
 }
 function status(data) {
   cameraState = data.state;
+  if (data.state !== "running") { resetScroll(); notes.pauseLive(); }
   const labels = {stopped: "Đã tắt", starting: "Đang mở", running: "Đang chạy", stopping: "Đang tắt", error: "Có lỗi"};
   $("cameraBadge").textContent = labels[data.state] || data.state;
   $("cameraBadge").className = `badge ${data.state}`;
   if (data.state === "running") {
     $("cameraEmpty").hidden = true;
     $("cameraPreview").hidden = false;
-    $("cameraMessage").textContent = data.hand_count ? `Đã nhận diện ${data.hand_count} bàn tay · hình soi gương` : "Đang tìm bàn tay. Hãy đưa tay vào khung hình.";
+    const touchHints = {
+      HOVER: "Đã thấy tay · Duỗi ngón trỏ và giữa, gập ngón nhẫn và út để bắt đầu cuộn.",
+      TOUCH_DOWN: "Đã nhận hai ngón · Di chuyển cả bàn tay lên/xuống để cuộn PDF.",
+      SCROLLING: "Đang nhận cuộn hai ngón · Đẩy tay lên để đọc xuống, kéo tay xuống để đọc lên.",
+      LIFT_OFF: "Đã nhấc tay · Đưa hai ngón về tư thế cuộn để chạm lại.",
+    };
+    $("cameraMessage").textContent = !data.hand_count
+      ? "Đang tìm bàn tay. Hãy đưa tay vào khung hình."
+      : noteMode ? "Chế độ Note · Theo dõi ngón trỏ. Chụm ngón cái và trỏ để viết."
+      : touchHints[data.touchpad_state] || "Đã thấy tay · Đang chọn bàn tay điều khiển.";
   } else if (data.state === "starting") {
     $("cameraPlaceholder").textContent = "Đang mở camera và nạp MediaPipe…";
     $("cameraMessage").textContent = "Lần bật đầu tiên có thể mất vài giây.";
@@ -78,22 +116,114 @@ function showGestureFeedback(message) {
   }, 1200);
 }
 
-function handleGesture(event) {
-  if (!viewer.document) return;
+async function handleGesture(event) {
+  if (!viewer.document || noteMode || interactionBusy || exporting || document.hidden) return;
   if (event.gesture === "SWIPE_RIGHT") {
-    showGestureFeedback("👉 Trang tiếp theo (Swipe Right)");
-    navigate(1);
+    if (await navigate(1)) showGestureFeedback("👉 Trang tiếp theo (Swipe Right)");
   } else if (event.gesture === "SWIPE_LEFT") {
-    showGestureFeedback("👈 Trang trước (Swipe Left)");
-    navigate(-1);
+    if (await navigate(-1)) showGestureFeedback("👈 Trang trước (Swipe Left)");
   }
 }
 
-const camera = new CameraClient(status, showError, handleGesture);
+let overscrollAccumulator = 0;
+let overscrollTimer = null;
+
+function resetScroll() {
+  touchpadScroll.reset();
+  overscrollAccumulator = 0;
+  clearTimeout(overscrollTimer);
+}
+
+function applyScroll(dy) {
+  const stage = $("pdfStage");
+  const maxScroll = Math.max(0, stage.scrollHeight - stage.clientHeight);
+  const before = stage.scrollTop;
+  stage.scrollBy({top: dy, behavior: "instant"});
+  const remaining = dy - (stage.scrollTop - before);
+  const atEdge = (dy > 0 && stage.scrollTop >= maxScroll - 1) || (dy < 0 && stage.scrollTop <= 1);
+  if (!atEdge) { overscrollAccumulator = 0; return; }
+  if (overscrollAccumulator * remaining < 0) overscrollAccumulator = 0;
+  overscrollAccumulator += remaining;
+  clearTimeout(overscrollTimer);
+  overscrollTimer = setTimeout(() => { overscrollAccumulator = 0; }, 350);
+  if (Math.abs(overscrollAccumulator) > 80) {
+    const direction = Math.sign(overscrollAccumulator);
+    resetScroll();
+    navigate(direction, true);
+  }
+}
+
+const touchpadScroll = new ScrollRenderer(applyScroll,
+  () => !!viewer.document && !viewer.busy && !importBusy && !document.hidden && cameraState === "running" && !noteMode && !interactionBusy && !exporting);
+
+function handleScroll(data) {
+  if (noteMode || interactionBusy || exporting) return;
+  if (data.state === "TOUCH_DOWN") resetScroll();
+  touchpadScroll.push(-data.scroll_delta * 0.85);
+}
+
+const camera = new CameraClient(status, showError, handleGesture, handleScroll,
+  () => { resetScroll(); notes.pauseLive(); },
+  sample => {
+    if (noteMode && !interactionBusy && !viewer.busy && !importBusy && !exporting && !document.hidden) notes.receive(sample);
+  });
+
+async function syncInteraction() {
+  const ticket = ++interactionTicket;
+  resetScroll(); notes.pauseLive();
+  notes.setEnabled(noteMode && !exporting);
+  if (!camera.sessionId) { interactionBusy = false; controls(); return; }
+  interactionBusy = true;
+  try { await camera.setInteraction(noteMode ? 'note' : 'read'); }
+  catch (error) { showError(error.message); }
+  finally { if (ticket === interactionTicket) { interactionBusy = false; controls(); } }
+}
+
+async function setMode(mode) {
+  if (!viewer.document || viewer.busy || exporting) return;
+  noteMode = mode === 'note';
+  controls();
+  await syncInteraction();
+}
+$("readModeButton").addEventListener('click', () => setMode('read'));
+$("noteModeButton").addEventListener('click', () => setMode('note'));
+function chooseTool(tool) {
+  notes.setTool(tool, $("noteColor").value, Number($("noteWidth").value));
+  $("notePen").setAttribute('aria-pressed', String(tool === 'pen'));
+  $("noteEraser").setAttribute('aria-pressed', String(tool === 'eraser'));
+}
+$("notePen").addEventListener('click', () => chooseTool('pen'));
+$("noteEraser").addEventListener('click', () => chooseTool('eraser'));
+$("noteColor").addEventListener('input', () => chooseTool('pen'));
+$("noteWidth").addEventListener('change', () => chooseTool(notes.tool));
+$("noteUndo").addEventListener('click', () => notes.undo());
+$("noteExport").addEventListener('click', async () => {
+  if (exporting || !viewer.sourceBytes) return;
+  notes.pauseLive(); annotations.save();
+  const source = viewer.sourceBytes.slice();
+  const pages = structuredClone(annotations.pages);
+  const filename = $("fileName").textContent.replace(/\.pdf$/i, '') + '_noted.pdf';
+  exporting = true; notes.setEnabled(false); controls(); showError();
+  try {
+    const bytes = await exportAnnotatedPdf(source, pages);
+    const url = URL.createObjectURL(new Blob([bytes], {type: 'application/pdf'}));
+    const link = document.createElement('a'); link.href = url; link.download = filename;
+    link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (error) { showError(`Không xuất được PDF: ${error.message}`); }
+  finally { exporting = false; notes.setEnabled(noteMode); controls(); }
+});
+window.addEventListener('keydown', event => {
+  if (event.target.matches('input,select,textarea')) return;
+  if (noteMode && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+    event.preventDefault(); notes.undo();
+  }
+  if (noteMode && event.key === 'Escape') setMode('read');
+});
 
 $("pdfInput").addEventListener("change", async event => {
   const file = event.target.files[0];
-  if (!file || importBusy) return;
+  if (!file || importBusy || exporting) return;
+  notes.pauseLive(); annotations.save();
   importBusy = true; showError(); controls();
   $("pdfStatus").textContent = "Đang đọc PDF…";
   try {
@@ -118,11 +248,17 @@ $("pdfInput").addEventListener("change", async event => {
   }
 });
 
-async function navigate(delta) {
-  if (importBusy || viewer.busy || !viewer.document) return;
+async function navigate(delta, fromScroll = false) {
+  if (importBusy || viewer.busy || !viewer.document || exporting) return false;
+  const target = viewer.currentPage + delta;
+  if (target < 1 || target > viewer.totalPages) return false;
+  resetScroll();
   try {
     const job = viewer.renderPage(viewer.currentPage + delta); controls();
     await job;
+    if (fromScroll && delta < 0) $("pdfStage").scrollTop = $("pdfStage").scrollHeight;
+    if (fromScroll && viewer.currentPage === target) showGestureFeedback(delta > 0 ? "👉 Trang tiếp theo" : "👈 Trang trước");
+    return viewer.currentPage === target;
   } catch (error) { showError(`Không hiển thị được trang: ${error.message}`); }
   finally { controls(); }
 }
@@ -142,6 +278,7 @@ $("cameraButton").addEventListener("click", async () => {
     if (camera.sessionId) await camera.stop();
     else {
       const session = await camera.start(Number($("cameraIndex").value));
+      await syncInteraction();
       previewSession = session;
       $("cameraPreview").src = `/api/camera/${session}/preview`;
     }
@@ -153,7 +290,12 @@ $("cameraPreview").addEventListener("error", () => {
     $("cameraMessage").textContent = "Luồng xem trước bị ngắt. Hãy tắt camera rồi bật lại.";
   }
 });
-window.addEventListener("pagehide", () => camera.beaconStop());
+window.addEventListener("pagehide", () => { notes.pauseLive(); annotations.save(); resetScroll(); camera.beaconStop(); });
+document.addEventListener("visibilitychange", () => {
+  notes.pauseLive(); annotations.save();
+  resetScroll();
+  if (document.hidden && camera.sessionId) camera.stop().catch(error => showError(error.message));
+});
 // ResizeObserver theo dõi chính vùng PDF, kể cả khi chỉ đổi bố cục CSS.
 let resizeTimer;
 const resizeObserver = new ResizeObserver(() => {
@@ -167,7 +309,8 @@ const resizeObserver = new ResizeObserver(() => {
 resizeObserver.observe($("pdfStage"));
 
 async function changeView(mode, scale = viewer.scale) {
-  if (!viewer.document || importBusy || viewer.busy) return;
+  if (!viewer.document || importBusy || viewer.busy || exporting) return;
+  resetScroll();
   viewer.mode = mode;
   if (mode === "custom") viewer.customScale = Math.min(3, Math.max(0.25, scale));
   try {

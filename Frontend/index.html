@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>Gesture Slide · Baseline</title>
-  <link rel="stylesheet" href="/static/styles.css?v=presentation-1">
+  <link rel="stylesheet" href="/static/styles.css?v=note-1">
 </head>
 <body>
   <header class="header">
@@ -30,16 +30,11 @@
     <div class="workspace">
       <section class="document-panel panel" aria-label="Tài liệu PDF">
         <div class="panel-header"><div class="document-title"><span class="file-badge">PDF</span><span id="fileName">Chưa có tài liệu</span></div><span id="pdfStatus" class="muted">Chọn một file để bắt đầu</span></div>
-        <div id="pdfStage" class="pdf-stage">
-          <div id="gestureHud" class="gesture-hud" hidden></div>
-          <div id="pdfEmpty" class="empty-state">
-            <svg width="70" height="78" viewBox="0 0 70 78" fill="none" aria-hidden="true"><path d="M15 3h26l17 18v53H15a8 8 0 0 1-8-8V11a8 8 0 0 1 8-8Z" fill="#fff" stroke="#c8d4cc" stroke-width="2"/><path d="M40 3v19h18M20 38h25M20 48h25M20 58h16" stroke="#83998b" stroke-width="2" stroke-linecap="round"/></svg>
-            <h2>Tài liệu của bạn ở đây</h2><p>Chọn một file PDF từ máy tính.<br>Mỗi trang PDF sẽ là một slide.</p>
-            <label class="button secondary" for="pdfInput">Chọn file PDF</label><small>Tối đa 50 MB · File được đọc trong trình duyệt</small>
-          </div>
-          <div id="canvasHost" hidden></div>
-        </div>
         <div class="viewer-toolbar" aria-label="Cách hiển thị PDF">
+          <div class="mode-toggle" aria-label="Chế độ tương tác">
+            <button id="readModeButton" class="button secondary" aria-pressed="true" disabled>Đọc</button>
+            <button id="noteModeButton" class="button secondary" aria-pressed="false" disabled>✎ Note</button>
+          </div>
           <label for="viewMode">Hiển thị</label>
           <select id="viewMode" disabled>
             <option value="auto">Tự động</option><option value="page">Vừa toàn bộ trang</option>
@@ -50,7 +45,28 @@
           <button id="zoomIn" class="icon-button" aria-label="Phóng to" disabled>+</button>
           <button id="presentationButton" class="button primary" disabled>Trình chiếu</button>
         </div>
+        <div id="noteTools" class="note-tools" hidden>
+          <div class="note-actions" aria-label="Công cụ ghi chú">
+            <button id="notePen" class="button secondary" aria-pressed="true">Bút</button>
+            <button id="noteEraser" class="button secondary" aria-pressed="false" title="Tẩy toàn bộ nét chạm vào">Tẩy nét</button>
+            <label>Màu <input id="noteColor" type="color" value="#e53935" aria-label="Màu bút"></label>
+            <label>Nét <select id="noteWidth" aria-label="Độ dày nét"><option value="1">Mảnh</option><option value="2" selected>Vừa</option><option value="4">Đậm</option><option value="6">Rất đậm</option></select></label>
+            <button id="noteUndo" class="button secondary" disabled title="Ctrl+Z">Hoàn tác</button>
+            <button id="noteExport" class="button primary" disabled>Tải PDF có ghi chú</button>
+          </div>
+          <p id="noteStatus" role="status">Bật camera, đưa ngón trỏ vào khung để hiện con trỏ. Chụm ngón cái và trỏ để viết, tách để dừng. Bạn cũng có thể vẽ bằng chuột.</p>
+          <small>Ghi chú tự lưu trong trình duyệt theo tài liệu · Esc để về Đọc · Bản PDF gốc giữ nguyên.</small>
+        </div>
         <p id="viewHint" class="view-hint" aria-live="polite">Mở PDF để chọn cách hiển thị.</p>
+        <div id="pdfStage" class="pdf-stage">
+          <div id="gestureHud" class="gesture-hud" hidden></div>
+          <div id="pdfEmpty" class="empty-state">
+            <svg width="70" height="78" viewBox="0 0 70 78" fill="none" aria-hidden="true"><path d="M15 3h26l17 18v53H15a8 8 0 0 1-8-8V11a8 8 0 0 1 8-8Z" fill="#fff" stroke="#c8d4cc" stroke-width="2"/><path d="M40 3v19h18M20 38h25M20 48h25M20 58h16" stroke="#83998b" stroke-width="2" stroke-linecap="round"/></svg>
+            <h2>Tài liệu của bạn ở đây</h2><p>Chọn một file PDF từ máy tính.<br>Mỗi trang PDF sẽ là một slide.</p>
+            <label class="button secondary" for="pdfInput">Chọn file PDF</label><small>Tối đa 50 MB · File được đọc trong trình duyệt</small>
+          </div>
+          <div id="canvasHost" hidden></div>
+        </div>
         <div class="document-footer"><span class="muted" id="documentHint">Có thể dùng phím ← và → để đổi trang</span><nav aria-label="Chuyển trang"><button id="previousPage" class="icon-button" title="Trang trước" aria-label="Trang trước" disabled>←</button><span id="pageCounter">— / —</span><button id="nextPage" class="icon-button" title="Trang tiếp" aria-label="Trang tiếp" disabled>→</button></nav></div>
       </section>
       <aside class="camera-column">
@@ -61,13 +77,13 @@
           <div class="metrics"><div><strong id="handCount">—</strong><span>Bàn tay</span></div><div><strong id="cameraFps">—</strong><span>FPS xử lý</span></div><div><strong id="processingTime">—</strong><span>ms / frame</span></div></div>
           <div id="handDetails" class="hand-details" aria-live="polite"></div>
         </section>
-        <section class="guide"><span class="guide-icon" aria-hidden="true">✳</span><div><h3>Thử đưa một bàn tay lên</h3><p>Giữ tay trong khung hình, đủ sáng và cách camera khoảng một cánh tay. Các điểm trắng và đường nối sẽ bám theo bàn tay.</p></div></section>
-        <p class="local-note">Ảnh được xử lý trên máy đang chạy ứng dụng. Bản này nhận diện khớp tay; chuyển slide bằng nút hoặc phím mũi tên.</p>
+        <section class="guide"><span class="guide-icon" aria-hidden="true">✳</span><div><h3>Cử chỉ điều khiển thông minh</h3><p>• <b>2 ngón (Trỏ &amp; Giữa):</b> Chạm Touchpad ảo để cuộn mượt PDF (Đẩy lên = Cuộn xuống, Kéo xuống = Cuộn lên, có quán tính).<br>• <b>Xòe cả bàn tay:</b> Quẹt ngang để chuyển trang slide.</p></div></section>
+        <p class="local-note">Ảnh được xử lý trên máy đang chạy ứng dụng. Tích hợp Virtual Touchpad &amp; Gesture Navigation: Cuộn PDF trực tiếp và chuyển slide tự nhiên.</p>
       </aside>
     </div>
     <footer class="page-footer"><span>Gesture Slide / Nhóm HMI</span><span>21 khớp mỗi bàn tay · Tối đa 2 tay · Hình soi gương</span></footer>
   </main>
   <noscript>Vui lòng bật JavaScript để mở PDF và điều khiển camera.</noscript>
-  <script type="module" src="/static/app.js?v=presentation-1"></script>
+  <script type="module" src="/static/app.js?v=note-1"></script>
 </body>
 </html>

@@ -6,14 +6,18 @@ import cv2
 import numpy as np
 from .source import CameraConfig, CameraSource
 from AI.filters.one_euro import OneEuroFilter3D
+from AI.hand_tracker import PrimaryHandTracker
+from AI.note_engine import NoteEngine
 from AI.gestures.fsm import GestureAction, GestureFSM
 from AI.hand_detector import HandDetector, draw_hands
+from AI.touchpad import VirtualTouchpadPipeline, TouchpadState
+
 
 log = logging.getLogger(__name__)
 
 
 class CameraRuntime:
-    """Một thread đọc camera, một thread suy luận AI; bộ đệm chỉ giữ frame mới nhất."""
+    """Một thread đọc camera, một thread suy luận AI; tích hợp Virtual Touchpad & Gesture Navigation."""
 
     def __init__(self, source_factory=CameraSource, detector_factory=HandDetector):
         self.source_factory = source_factory
@@ -34,13 +38,30 @@ class CameraRuntime:
         self.dropped_frames = 0
         self.frame_id = 0
 
-        # Bộ lọc thích ứng One-Euro và Máy trạng thái nhận diện cử chỉ
-        self.filters = [OneEuroFilter3D(min_cutoff=1.0, beta=0.007) for _ in range(2)]
+        # Bộ lọc thích ứng One-Euro và Máy trạng thái nhận diện cử chỉ chuyển slide
+        self.swipe_filter = OneEuroFilter3D()
+        self.hand_tracker = PrimaryHandTracker()
+        self.note_engine = NoteEngine()
+        self.note_sequence = 0
+        self.interaction_mode = "read"
+        self.control_context = ""
+        self.control_revision = 0
+        self._worker_revision = -1
         self.gesture_fsm = GestureFSM()
         self.last_gesture = None
         self.last_gesture_time = 0.0
         self.gesture_sequence = 0
         self.gesture_listeners = []
+
+        # Tích hợp Virtual Touchpad: Khung neo cổ tay, cử chỉ 2 ngón & cuộn mượt
+        self.touchpad = VirtualTouchpadPipeline(enable_scrolling=False)
+        self.touchpad_fsm = self.touchpad.fsm
+        self.touchpad_physics = self.touchpad.physics
+        self.touchpad_scroller = self.touchpad.scroller
+        self.touchpad_hud = self.touchpad.hud
+        self.scroll_sequence = 0
+        self.touchpad_state = TouchpadState.IDLE
+        self.last_scroll_delta = 0.0
 
     def is_alive(self):
         return any(t is not None and t.is_alive() for t in (self.worker, self.capture_worker))
@@ -55,15 +76,22 @@ class CameraRuntime:
             if callback in self.gesture_listeners:
                 self.gesture_listeners.remove(callback)
 
-    def _dispatch_gesture_event(self, gesture: str, timestamp: float, sequence: int):
+    def _dispatch_event(self, event: dict):
         with self.condition:
             listeners = list(self.gesture_listeners)
-        event = {"gesture": gesture, "timestamp": timestamp, "sequence": sequence}
         for listener in listeners:
             try:
                 listener(event)
             except Exception as exc:
-                log.debug("Lỗi khi gọi listener gesture: %s", exc)
+                log.debug("Lỗi khi gọi listener: %s", exc)
+
+    def _dispatch_gesture_event(self, gesture: str, timestamp: float, sequence: int):
+        self._dispatch_event({
+            "type": "GESTURE",
+            "gesture": gesture,
+            "timestamp": timestamp,
+            "sequence": sequence,
+        })
 
     def start(self, config: CameraConfig):
         if self.is_alive():
@@ -76,11 +104,23 @@ class CameraRuntime:
             self.sequence = self.dropped_frames = self.frame_id = 0
             self.processing_ms = self.fps = 0.0
             self.gesture_fsm.reset()
-            for f in self.filters:
-                f.reset()
+            self.swipe_filter.reset()
+            self.hand_tracker.reset()
+            self.note_engine.reset()
+            self.note_sequence = 0
+            self.interaction_mode = "read"
+            self.control_context = ""
+            self.control_revision = 0
+            self._worker_revision = -1
+            self.scroll_sequence = 0
             self.last_gesture = None
             self.last_gesture_time = 0.0
             self.gesture_sequence = 0
+            self.touchpad_fsm.reset()
+            self.touchpad_physics.reset()
+            self.touchpad_scroller.reset()
+            self.touchpad_state = TouchpadState.IDLE
+            self.last_scroll_delta = 0.0
         self.worker = threading.Thread(target=self._run, args=(config,), daemon=True, name="hand-inference")
         self.worker.start()
 
@@ -105,6 +145,9 @@ class CameraRuntime:
         with self.condition:
             return {
                 "state": self.state,
+                "interaction_mode": self.interaction_mode,
+                "control_context": self.control_context,
+                "control_revision": self.control_revision,
                 "error": self.error,
                 "frame_id": self.frame_id,
                 "hand_count": len(self.hands),
@@ -115,6 +158,8 @@ class CameraRuntime:
                 "last_gesture": self.last_gesture,
                 "gesture_sequence": self.gesture_sequence,
                 "gesture_state": self.gesture_fsm.state.value,
+                "touchpad_state": self.touchpad_state.value,
+                "last_scroll_delta": round(self.last_scroll_delta, 2),
             }
 
     def wait_frame(self, after_sequence: int, timeout=1.0):
@@ -123,6 +168,76 @@ class CameraRuntime:
                 lambda: self.sequence > after_sequence or self.state in ("stopped", "error", "stopping"), timeout
             )
             return self.sequence, self.jpeg, self.state
+
+    def set_interaction(self, mode, context, revision):
+        if mode not in ("read", "note"):
+            raise ValueError("Unknown interaction mode")
+        with self.condition:
+            if revision > self.control_revision:
+                self.interaction_mode = mode
+                self.control_context = context
+                self.control_revision = revision
+                self.last_gesture = None
+                self.last_gesture_time = 0.0
+        return self.snapshot()
+
+    def _process_input(self, raw_hands, timestamp_sec, frame):
+        with self.condition:
+            mode, context, revision = self.interaction_mode, self.control_context, self.control_revision
+        if revision != self._worker_revision:
+            self.touchpad.reset()
+            self.gesture_fsm.reset()
+            self.swipe_filter.reset()
+            self.note_engine.reset()
+            self.hand_tracker.reset()
+            self.touchpad_state = TouchpadState.IDLE
+            self.last_scroll_delta = 0.0
+            self._worker_revision = revision
+        primary, changed = self.hand_tracker.select(raw_hands, timestamp_sec)
+        if changed:
+            self.touchpad.reset()
+            self.gesture_fsm.reset()
+            self.swipe_filter.reset()
+            self.note_engine.reset()
+
+        def emit(event):
+            with self.condition:
+                if revision != self.control_revision or self.stop_event.is_set():
+                    return
+            self._dispatch_event({**event, "mode": mode, "context": context})
+
+        if mode == "note":
+            sample = self.note_engine.update(primary, timestamp_sec, frame.shape[1] / frame.shape[0])
+            self.note_sequence += 1
+            emit({"type": "NOTE", **sample, "sequence": self.note_sequence, "timestamp": timestamp_sec})
+            return primary
+
+        previous_state, previous_delta = self.touchpad_state, self.last_scroll_delta
+        _, self.touchpad_state, scroll_delta = self.touchpad.process_frame(
+            frame, primary, timestamp_sec, render_hud=False)
+        self.last_scroll_delta = scroll_delta
+        current_action = GestureAction.NONE
+        if self.touchpad_state in (TouchpadState.TOUCH_DOWN, TouchpadState.SCROLLING):
+            self.gesture_fsm.reset()
+            self.swipe_filter.reset()
+        elif primary is not None:
+            current_action = self.gesture_fsm.update(self.swipe_filter.filter(primary, timestamp_sec), timestamp_sec)
+        else:
+            self.gesture_fsm.update(None, timestamp_sec)
+        if scroll_delta or previous_delta or self.touchpad_state != previous_state:
+            self.scroll_sequence += 1
+            emit({"type": "SCROLL", "scroll_delta": float(scroll_delta), "state": self.touchpad_state.value,
+                  "timestamp": timestamp_sec, "sequence": self.scroll_sequence})
+        if current_action != GestureAction.NONE:
+            with self.condition:
+                if revision != self.control_revision:
+                    return primary
+                self.gesture_sequence += 1
+                self.last_gesture = current_action.value
+                self.last_gesture_time = timestamp_sec
+            emit({"type": "GESTURE", "gesture": current_action.value,
+                  "timestamp": timestamp_sec, "sequence": self.gesture_sequence})
+        return primary
 
     def _capture(self, config, epoch):
         source = self.source_factory(config)
@@ -190,40 +305,22 @@ class CameraRuntime:
                 raw_hands = detector.detect(frame, timestamp_ms)
                 timestamp_sec = timestamp_ms / 1000.0
 
-                # 2. Lọc nhiễu tọa độ 21 khớp bằng One-Euro Filter
-                smoothed_hands = []
-                for i, hand in enumerate(raw_hands):
-                    filter_idx = hand.get("index", i) % len(self.filters)
-                    raw_coords = np.array([[p["x"], p["y"], p["z"]] for p in hand["landmarks"]], dtype=np.float32)
-                    smooth_coords = self.filters[filter_idx].filter(raw_coords, timestamp_sec)
-                    
-                    smoothed_hand = dict(hand)
-                    smoothed_hand["landmarks"] = [
-                        {"x": float(c[0]), "y": float(c[1]), "z": float(c[2])} for c in smooth_coords
-                    ]
-                    smoothed_hands.append(smoothed_hand)
+                primary_landmarks = self._process_input(raw_hands, timestamp_sec, frame)
 
-                # 3. Phân loại cử chỉ bằng GestureFSM trên bàn tay chính
-                current_action = GestureAction.NONE
-                if smoothed_hands:
-                    primary_landmarks = np.array(
-                        [[p["x"], p["y"], p["z"]] for p in smoothed_hands[0]["landmarks"]],
-                        dtype=np.float32,
-                    )
-                    current_action = self.gesture_fsm.update(primary_landmarks, timestamp_sec)
-                else:
-                    self.gesture_fsm.update(None, timestamp_sec)
-                    for f in self.filters:
-                        f.reset()
+                # 4. Vẽ khung xương MediaPipe và HUD Virtual Touchpad lên frame xem trước
+                annotated = draw_hands(frame, raw_hands)
+                box = self.touchpad.geometry.compute_box(primary_landmarks) if primary_landmarks is not None and self.interaction_mode == "read" else None
+                contact_point = self.touchpad.geometry.get_touch_contact_point(primary_landmarks) if primary_landmarks is not None else None
+                annotated = self.touchpad_hud.draw_hud(
+                    frame=annotated,
+                    box=box,
+                    state=self.touchpad_state,
+                    contact_point=contact_point,
+                    scroll_velocity=self.last_scroll_delta,
+                    is_inertia=self.touchpad_physics.is_in_inertia,
+                    fps=self.fps,
+                )
 
-                if current_action != GestureAction.NONE:
-                    self.gesture_sequence += 1
-                    self.last_gesture = current_action.value
-                    self.last_gesture_time = timestamp_sec
-                    self._dispatch_gesture_event(current_action.value, timestamp_sec, self.gesture_sequence)
-
-                # 4. Vẽ khung xương đã làm mịn và nén ảnh xem trước
-                annotated = draw_hands(frame, smoothed_hands)
                 ok, encoded = cv2.imencode(".jpg", annotated, [cv2.IMWRITE_JPEG_QUALITY, 80])
                 if not ok:
                     raise RuntimeError("Không tạo được ảnh xem trước.")
@@ -231,7 +328,7 @@ class CameraRuntime:
                 with self.condition:
                     if self.stop_event.is_set():
                         break
-                    self.frame_id, self.hands = frame_id, smoothed_hands
+                    self.frame_id, self.hands = frame_id, raw_hands
                     self.processing_ms = (done - started) * 1000
                     if last_done is not None:
                         instant = 1 / max(done - last_done, 0.0001)
@@ -264,6 +361,10 @@ class CameraRuntime:
                 self.jpeg = None
                 self.hands = []
                 self.gesture_fsm.reset()
-                for f in self.filters:
-                    f.reset()
+                self.touchpad_fsm.reset()
+                self.touchpad_physics.reset()
+                self.touchpad_scroller.reset()
+                self.swipe_filter.reset()
+                self.hand_tracker.reset()
+                self.note_engine.reset()
                 self.condition.notify_all()

@@ -49,15 +49,34 @@ class CameraService:
                 raise HTTPException(409, "Camera chưa dừng xong. Nếu driver bị treo, đóng server rồi chạy lại.")
             return self.status(session_id)
 
+    async def set_interaction(self, session_id, mode, context, revision):
+        async with self.lock:
+            self.check(session_id)
+            if self.runtime.snapshot()["state"] not in ("starting", "running"):
+                raise HTTPException(409, "Camera is not running.")
+            self.runtime.set_interaction(mode, context, revision)
+            return self.status(session_id)
+
     def subscribe_gestures(self, loop: asyncio.AbstractEventLoop) -> tuple[asyncio.Queue, callable]:
-        queue = asyncio.Queue()
+        queue = asyncio.Queue(maxsize=4)
+        subscribed_session = self.session_id
+        active = True
+
+        def deliver(event, created_at):
+            if not active or self.session_id != subscribed_session or time.monotonic() - created_at > 0.15:
+                return
+            if queue.full():
+                queue.get_nowait()  # Prefer current input over replaying an old backlog.
+            queue.put_nowait((event, created_at))
 
         def listener(event):
-            loop.call_soon_threadsafe(queue.put_nowait, event)
+            loop.call_soon_threadsafe(deliver, event, time.monotonic())
 
         self.runtime.add_gesture_listener(listener)
 
         def unsubscribe():
+            nonlocal active
+            active = False
             self.runtime.remove_gesture_listener(listener)
 
         return queue, unsubscribe

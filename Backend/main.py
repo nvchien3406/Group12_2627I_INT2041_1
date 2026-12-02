@@ -2,8 +2,10 @@ from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import UUID
+from typing import Literal
 import asyncio
 import mimetypes
+import time
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -18,6 +20,12 @@ mimetypes.add_type("application/wasm", ".wasm")
 class StartRequest(BaseModel):
     client_id: UUID
     camera_index: int = Field(default=0, ge=0, le=4)
+
+
+class InteractionRequest(BaseModel):
+    mode: Literal["read", "note"]
+    context: str = Field(min_length=1, max_length=128)
+    revision: int = Field(ge=1)
 
 
 def create_app(service=None):
@@ -73,6 +81,10 @@ def create_app(service=None):
     def status(session_id: str):
         return camera.status(session_id)
 
+    @app.post("/api/camera/{session_id}/interaction")
+    async def interaction(session_id: str, body: InteractionRequest):
+        return await camera.set_interaction(session_id, body.mode, body.context, body.revision)
+
     @app.post("/api/camera/{session_id}/heartbeat")
     async def heartbeat(session_id: str):
         return camera.heartbeat(session_id)
@@ -111,9 +123,15 @@ def create_app(service=None):
         try:
             while camera.session_id == session_id:
                 try:
-                    event = await asyncio.wait_for(queue.get(), timeout=2.0)
+                    event, created_at = await asyncio.wait_for(queue.get(), timeout=2.0)
+                    if camera.session_id != session_id:
+                        break
+                    if time.monotonic() - created_at > 0.15:
+                        continue
                     await websocket.send_json(event)
                 except asyncio.TimeoutError:
+                    if camera.session_id != session_id:
+                        break
                     await websocket.send_json({"type": "ping", "session_id": session_id})
         except WebSocketDisconnect:
             pass

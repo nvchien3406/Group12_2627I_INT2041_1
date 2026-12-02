@@ -44,12 +44,13 @@ def test_gesture_fsm_reject_hand_drop_or_exit():
     # Tay đang mở ở 0.5, 0.5
     fsm.update(create_dummy_hand(0.5, 0.5, palm_len), 0.00)
     fsm.update(create_dummy_hand(0.5, 0.5, palm_len), 0.033)
+    fsm.update(create_dummy_hand(0.5, 0.5, palm_len), 0.066)
 
     # Người dùng hạ tay xuống dưới lệch sang phải (rút tay)
-    act1 = fsm.update(create_dummy_hand(0.55, 0.65, palm_len), 0.066)
-    act2 = fsm.update(create_dummy_hand(0.60, 0.85, palm_len), 0.10)
+    act1 = fsm.update(create_dummy_hand(0.55, 0.65, palm_len), 0.099)
+    act2 = fsm.update(create_dummy_hand(0.60, 0.85, palm_len), 0.133)
     # Tay biến mất khỏi khung hình
-    act3 = fsm.update(None, 0.133)
+    act3 = fsm.update(None, 0.166)
 
     assert act1 == GestureAction.NONE
     assert act2 == GestureAction.NONE
@@ -65,16 +66,17 @@ def test_gesture_fsm_motion_blur_recovery():
     # Steady
     fsm.update(create_dummy_hand(0.35, 0.5, palm_len), 0.00)
     fsm.update(create_dummy_hand(0.35, 0.5, palm_len), 0.033)
+    fsm.update(create_dummy_hand(0.35, 0.5, palm_len), 0.066)
 
     # Bắt đầu quẹt
-    fsm.update(create_dummy_hand(0.40, 0.5, palm_len), 0.066)
+    fsm.update(create_dummy_hand(0.40, 0.5, palm_len), 0.099)
 
     # 1 frame nhòe ở giữa
-    act_blur = fsm.update(None, 0.10)
+    act_blur = fsm.update(None, 0.133)
     assert act_blur == GestureAction.NONE
     assert fsm.lost_frames == 1
 
     # Tay hiện lại ở đích đến 0.52
-    act_recover = fsm.update(create_dummy_hand(0.52, 0.5, palm_len), 0.133)
+    act_recover = fsm.update(create_dummy_hand(0.52, 0.5, palm_len), 0.166)
     assert act_recover == GestureAction.SWIPE_RIGHT
     assert fsm.state == GestureFSMState.COOLDOWN

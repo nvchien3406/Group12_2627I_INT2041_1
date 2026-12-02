@@ -65,3 +65,22 @@ body.presentation-mode{overflow:hidden;background:#17251f}
   pointer-events: none;
   backdrop-filter: blur(4px);
 }
+
+/* PDF note layers share the exact page size and scroll/zoom together. */
+.pdf-page-surface{position:relative;isolation:isolate;line-height:0}
+#canvasHost .note-layer{position:absolute;inset:0;box-shadow:none;background:transparent;touch-action:none;z-index:1}
+.note-cursor{position:absolute;z-index:2;transform:translate(-50%,-50%);border:2px solid var(--note-color,#e53935);border-radius:50%;background:#ffffffc9;box-shadow:0 0 0 2px #fff,0 0 0 3px #243b35;pointer-events:none}
+.note-cursor.drawing{background:var(--note-color,#e53935)}
+.note-cursor.eraser{background:#ffffff80;border-style:dashed;border-color:#263c34}
+.note-cursor[hidden],.note-tools[hidden]{display:none}
+.mode-toggle{display:flex;gap:3px}
+.mode-toggle .button,.note-actions .button{padding:7px 10px;font-size:12px}
+.mode-toggle [aria-pressed=true],.note-actions [aria-pressed=true]{background:#dcefe2;border-color:#5c926e;color:#1b5130}
+.note-tools{padding:10px 13px;background:#f5faf6;border-top:1px solid #dce8df;line-height:1.5}
+.note-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.note-actions label{display:flex;align-items:center;gap:5px;font-size:12px}
+.note-actions input[type=color]{width:34px;height:30px;padding:2px;border:1px solid #c9d8cd;border-radius:5px;background:white}
+.note-actions select{padding:5px;font:inherit;border:1px solid #c9d8cd;border-radius:5px}
+#noteStatus{font-size:12px;margin:8px 0 4px;color:#284938}
+.note-tools small{font-size:10px;color:#607367}
+.presentation-mode .note-tools{flex-shrink:0;padding:6px 10px}

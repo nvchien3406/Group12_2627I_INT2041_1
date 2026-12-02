@@ -4,10 +4,10 @@ import numpy as np
 class OneEuroFilter3D:
     """Bộ lọc thích ứng 1€ (One-Euro Filter) cho mảng tọa độ 3D (shape: N x 3).
 
-    Triệt tiêu rung giật (jitter) khi đứng yên và giữ độ trễ cực thấp (zero-lag) khi chuyển động nhanh.
+    Giảm rung khi đứng yên; tăng độ đáp ứng khi chuyển động nhanh.
     """
 
-    def __init__(self, min_cutoff: float = 1.0, beta: float = 0.007, d_cutoff: float = 1.0):
+    def __init__(self, min_cutoff: float = 5.0, beta: float = 0.6, d_cutoff: float = 1.0):
         self.min_cutoff = float(min_cutoff)
         self.beta = float(beta)
         self.d_cutoff = float(d_cutoff)
@@ -30,7 +30,12 @@ class OneEuroFilter3D:
             self.t_prev = float(timestamp_sec)
             return x
 
-        dt = max(float(timestamp_sec) - self.t_prev, 1e-4)
+        dt = float(timestamp_sec) - self.t_prev
+        if dt <= 0:
+            return self.x_prev.copy()
+        if dt > 0.2:
+            self.reset()
+            return self.filter(x, timestamp_sec)
 
         # 1. Ước lượng và làm mịn vi phân vận tốc
         dx = (x - self.x_prev) / dt

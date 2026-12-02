@@ -25,14 +25,15 @@ def test_gesture_fsm_swipe_right():
     fsm = GestureFSM()
     palm_len = 0.15
 
-    # 1. Hai frame đầu tay đứng yên ổn định (STEADY)
+    # 1. Tay đứng yên ít nhất 60 ms trước khi bắt đầu vuốt.
     fsm.update(create_dummy_hand(0.35, 0.5, palm_len), 0.00)
     fsm.update(create_dummy_hand(0.35, 0.5, palm_len), 0.033)
+    fsm.update(create_dummy_hand(0.35, 0.5, palm_len), 0.066)
     assert fsm.state == GestureFSMState.STEADY
 
     # 2. Cú quẹt dứt khoát sang phải: dx = 0.52 - 0.35 = 0.17 (~1.13 L_palm) trong 0.1s
     actions = []
-    for t, x in [(0.066, 0.40), (0.10, 0.46), (0.133, 0.52)]:
+    for t, x in [(0.099, 0.40), (0.133, 0.46), (0.166, 0.52)]:
         act = fsm.update(create_dummy_hand(x, 0.5, palm_len), t)
         if act != GestureAction.NONE:
             actions.append((t, act))

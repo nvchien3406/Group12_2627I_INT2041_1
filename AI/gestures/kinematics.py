@@ -48,7 +48,7 @@ class HandKinematics:
 
         return sample
 
-    def analyze_swipe(self) -> tuple[float, float, float, bool]:
+    def analyze_swipe(self) -> tuple[float, float | None, float, bool]:
         """Phân tích chuyển động lướt (Swipe) trong cửa sổ thời gian gần nhất.
 
         Trả về:
@@ -58,15 +58,15 @@ class HandKinematics:
             is_valid_swipe: Đạt các tiêu chuẩn động học nghiêm ngặt về hướng và tính đơn điệu
         """
         if len(self.history) < 2:
-            return 0.0, 0.0, 0.0, False
+            return 0.0, None, 0.0, False
 
         oldest = self.history[0]
         newest = self.history[-1]
 
         dt = newest.timestamp - oldest.timestamp
         # Cú quẹt chuẩn diễn ra trong khoảng 0.05s - 0.38s
-        if dt < 0.05 or dt > 0.38:
-            return 0.0, 0.0, dt, False
+        if dt < 0.05 or dt > self.window_seconds:
+            return 0.0, None, dt, False
 
         dx = newest.center_x - oldest.center_x
         dy = newest.center_y - oldest.center_y

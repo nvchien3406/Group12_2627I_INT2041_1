@@ -1,1 +1,1 @@
-"""Package AI; cac module se duoc bo sung theo phan cong."""
+"""MediaPipe, bộ lọc và thuật toán cử chỉ; không quản lý webcam hay phiên web."""

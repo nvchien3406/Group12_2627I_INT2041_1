@@ -16,6 +16,11 @@ export class PdfViewer {
     this.scale = 1;
     this.customScale = 1;
     this.pendingRefresh = false;
+    this.sourceBytes = null;
+    this.documentId = null;
+    this.onDocument = null;
+    this.onBeforeRender = null;
+    this.onRendered = null;
   }
 
   async close() {
@@ -30,6 +35,8 @@ export class PdfViewer {
     this.busy = false;
     this.pendingRefresh = false;
     this.host.replaceChildren();
+    this.sourceBytes = null;
+    this.documentId = null;
   }
 
   async open(file) {
@@ -40,8 +47,11 @@ export class PdfViewer {
     this.customScale = 1;
     const generation = this.generation;
     let needsPassword = false;
+    this.sourceBytes = new Uint8Array(await file.arrayBuffer());
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', this.sourceBytes));
+    this.documentId = Array.from(hash, b => b.toString(16).padStart(2, '0')).join('');
     this.loadingTask = pdfjs.getDocument({
-      data: new Uint8Array(await file.arrayBuffer()),
+      data: this.sourceBytes.slice(),
       cMapUrl: "/static/vendor/pdfjs/cmaps/", cMapPacked: true,
       standardFontDataUrl: "/static/vendor/pdfjs/standard_fonts/",
       wasmUrl: "/static/vendor/pdfjs/wasm/",
@@ -56,6 +66,7 @@ export class PdfViewer {
       if (generation !== this.generation) return;
       this.document = document;
       this.totalPages = document.numPages;
+      this.onDocument?.({documentId: this.documentId, pageCount: this.totalPages});
       await this.renderPage(1);
     } catch (error) {
       await this.close();
@@ -65,6 +76,7 @@ export class PdfViewer {
 
   async renderPage(number) {
     if (!this.document || this.busy || number < 1 || number > this.totalPages) return;
+    this.onBeforeRender?.();
     this.busy = true;
     const generation = this.generation;
     try {
@@ -89,12 +101,18 @@ export class PdfViewer {
       this.renderTask = page.render({canvasContext: canvas.getContext("2d"), viewport, transform: [ratio, 0, 0, ratio, 0, 0]});
       await this.renderTask.promise;
       if (generation === this.generation) {
-        this.host.replaceChildren(canvas);
+        const surface = document.createElement('div');
+        surface.className = 'pdf-page-surface';
+        surface.style.width = `${viewport.width}px`;
+        surface.style.height = `${viewport.height}px`;
+        surface.append(canvas);
+        this.host.replaceChildren(surface);
         const changedPage = this.currentPage !== number;
         this.currentPage = number;
         this.scale = scale;
         this.effectiveMode = effectiveMode;
         if (changedPage) this.stage.scrollTo(0, 0);
+        this.onRendered?.({surface, canvas, viewport, pageNumber: number});
       }
     } finally {
       if (generation === this.generation) {

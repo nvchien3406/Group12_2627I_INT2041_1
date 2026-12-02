@@ -1,0 +1,3 @@
+# Optional Windows browser tests; Microsoft Edge must already be installed.
+-r requirements-dev.txt
+playwright==1.65.0

@@ -4,3 +4,4 @@ mediapipe==1.1.1
 opencv-contrib-python==4.11.0.86
 numpy==1.26.4
 websockets>=12.0
+httpx>=0.27.0

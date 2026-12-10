@@ -1,5 +1,36 @@
 # Báo cáo kiểm thử
 
+## Bản hoàn thiện Đa phương thức, Cá nhân hóa & Đo thực nghiệm HCI — 05/12/2026
+
+Bổ sung và kiểm chứng đầy đủ các nhóm tính năng hoàn thiện:
+- **Hệ thống đo thực nghiệm người dùng (`Backend/study.py`, `Frontend/study_client.js`, `#susDialog`):**
+  - Tách công bằng số tác vụ theo điều kiện (`mouse_baseline`: 4 tác vụ lõi `T1–T4`; hai điều kiện cử chỉ: 6 tác vụ `T1–T6`), tự tính `core_duration_sec` (`T1+T2+T3+T4`) để so sánh ngang.
+  - Hỗ trợ ghi nhận tác vụ **Không đạt / Bỏ qua** (`Alt+X`, `task_fail`), lỗi quan sát (`Alt+E`), chuyển tác vụ (`Alt+T`), tự tạm dừng đồng hồ khi mở khảo sát SUS 10 câu (Brooke, 1986) và thang đo **mỏi tay Gorilla Arm (1–5)**.
+  - Tách riêng độ trễ WebSocket cử chỉ (`avg_gesture_latency_ms`, `p95_gesture_latency_ms`) khỏi độ trễ STT giọng nói (`avg_voice_stt_ms`), chuẩn hóa công thức `interaction_success_rate_pct` trên lệnh chủ đích và tính riêng `false_triggers_per_min` cho bài đo Midas Touch `T6`.
+  - Bổ sung xác nhận đồng thuận ẩn danh (*Informed Consent*, kiểm tra ở cả Frontend và HTTP 400 Backend) và xuất CSV UTF-8 BOM mở chuẩn bằng Excel.
+- **Cô lập hồ sơ cá nhân & Đồng bộ tóm tắt AI (`Backend/database.py`, `Backend/preferences.py`, `Backend/summaries.py`):**
+  - 4 chế độ bối cảnh (`Ngồi gần`, `Cân bằng`, `Đứng xa`, `Chống rung`), bật/tắt âm báo phản hồi, đồng bộ cấu hình hiệu chỉnh tay 5s, giao diện Sáng/Tối, vị trí khung tóm tắt và nội dung tóm tắt từng trang PDF theo từng tài khoản; hỗ trợ người dùng Khách áp dụng độ nhạy ngay trong phiên camera.
+- **Dữ liệu mẫu chuẩn:** Đóng gói file `samples/tai_lieu_mau_hci.pdf` (10 trang văn bản tiếng Việt UTF-8 có sẵn khung mục tiêu cho `T1`, `T3`, `T4`, `T6`).
+
+### Kết quả kiểm thử tự động đã chạy (Windows x64, Python 3.10.11, MediaPipe 1.1.1, OpenCV 4.11.0)
+
+| Bộ kiểm thử / Công cụ QA | Lệnh thực thi | Kết quả |
+|---|---|---|
+| Môi trường & Model MediaPipe thật | `.\.venv\Scripts\python.exe -m Backend.check_install` | **PASS** — MediaPipe 1.1.1 nạp và chạy suy luận trên khung ảnh mẫu |
+| SQLite DAO & Auto-Migration | `.\.venv\Scripts\python.exe -m tests.backend.test_database` | **5 / 5 PASS** (users, auth, preferences, notes, summaries & study migration) |
+| Backend API, Preferences, Notes, Summaries & Study CSV | `.\.venv\Scripts\python.exe -m tests.backend.test_preferences_and_notes` | **10 / 10 PASS** (bao gồm kiểm tra `consent_confirmed=False` trả 400, `task_fail`, tách độ trễ cử chỉ/giọng nói, `false_triggers_per_min`, `fatigue_score`, SUS = 100.0 và tiêu đề CSV UTF-8 BOM) |
+| Kiến trúc 4 tầng & Ranh giới module | `.\.venv\Scripts\python.exe .agents\skills\gesture-codebase-architect\scripts\audit_codebase.py` | **5 / 5 PASS** (`AI/` độc lập 0 import web, 11 ES modules không vòng lặp, 224 DOM ID duy nhất, đồng bộ `?v=hci-15`) |
+| Giao diện, Hoạt ảnh GPU & Dual-Theme QA | `.\.venv\Scripts\python.exe .agents\skills\gesture-ui-motion-qa\scripts\verify_ui_motion.py` | **4 / 4 PASS** (13 `@keyframes` GPU-safe, 5 phân khu, 6 story screens, `#commandDialog`, `/favicon.ico` 200) |
+| Frontend Node.js — Tài khoản, Notes, Summaries & Study | `node tests/frontend/account_and_notes.test.mjs` | **7 / 7 nhóm PASS** (160 DOM ID khớp `index.html`, baseline 4 tác vụ, `failTask`, Midas Touch `T6`, tạm dừng đồng hồ, SUS & mỏi tay) |
+| Frontend Node.js — Touchpad & Scroll 60 Hz | `node tests/frontend/touchpad.test.mjs` | **7 / 7 nhóm PASS** |
+| Frontend Node.js — Highlight, Export PDF & META/Calibration | `node tests/frontend/highlight_scroll.test.mjs` | **3 / 3 nhóm PASS** |
+| Frontend Node.js — UI Shell, 34 lệnh giọng nói & Command Palette | `node tests/frontend/ui_shell_and_motion.test.mjs` | **4 / 4 nhóm PASS** |
+| Frontend Node.js — Bộ phân tích giọng nói cục bộ & Sticky Notes | `node tests/frontend/voice.test.mjs` | **3 / 3 nhóm PASS** |
+
+> **Phân biệt phạm vi kiểm thử:** Toàn bộ bảng trên là **kiểm thử chức năng và hồi quy tự động** dùng nguồn ảnh/sự kiện mô phỏng nhằm bảo đảm tính đúng đắn của phần mềm. Độ mượt FPS webcam thật, độ chính xác nhận diện dưới ánh sáng thực tế, điểm SUS và cảm nhận mỏi tay được đo riêng trong **thực nghiệm 5–10 người dùng thật** theo hướng dẫn tại [STUDY_GUIDE.md](STUDY_GUIDE.md).
+
+---
+
 ## Ghi chú PDF bằng ngón trỏ — 10/11/2026
 
 Thêm chế độ Note: con trỏ ngón trỏ, chụm cái/trỏ để viết, tách để nhấc bút;

@@ -1,4 +1,5 @@
 from enum import Enum
+import math
 import numpy as np
 
 
@@ -25,18 +26,24 @@ class TouchpadFSM:
         extension_ratio_enter: float = 1.20,
         extension_ratio_maintain: float = 1.06,
         curl_ratio: float = 1.15,
-        max_holdover_frames: int = 3,
+        max_holdover_frames: int = 5,
+        holdover_seconds: float = 0.16,
         extension_ratio: float | None = None,
+        finger_gap_enter: float = 1.15,
+        finger_gap_maintain: float = 2.00,
     ):
         if extension_ratio is not None:
-            self.extension_ratio_enter = extension_ratio
+            self.extension_ratio_enter = float(extension_ratio)
         else:
-            self.extension_ratio_enter = extension_ratio_enter
+            self.extension_ratio_enter = float(extension_ratio_enter)
 
         self.extension_ratio = self.extension_ratio_enter
-        self.extension_ratio_maintain = extension_ratio_maintain
-        self.curl_ratio = curl_ratio
-        self.max_holdover_frames = max_holdover_frames
+        self.extension_ratio_maintain = float(extension_ratio_maintain)
+        self.curl_ratio = float(curl_ratio)
+        self.max_holdover_frames = int(max_holdover_frames)
+        self.holdover_seconds = float(holdover_seconds)
+        self.finger_gap_enter = float(finger_gap_enter)
+        self.finger_gap_maintain = float(finger_gap_maintain)
 
         self.state = TouchpadState.IDLE
         self.touch_frames = 0
@@ -44,6 +51,24 @@ class TouchpadFSM:
         self.holdover_frames = 0
         self.last_contact_point = None
         self.last_touch_time = None
+
+    def apply_calibration(
+        self,
+        extension_ratio_enter: float | None = None,
+        extension_ratio_maintain: float | None = None,
+        curl_ratio: float | None = None,
+    ):
+        """Cập nhật các ngưỡng tư thế 2 ngón từ hồ sơ hiệu chỉnh cá nhân."""
+        if extension_ratio_enter is not None:
+            val = float(np.clip(extension_ratio_enter, 1.10, 1.35))
+            self.extension_ratio_enter = val
+            self.extension_ratio = val
+        if extension_ratio_maintain is not None:
+            self.extension_ratio_maintain = float(
+                np.clip(extension_ratio_maintain, 1.02, self.extension_ratio_enter - 0.05)
+            )
+        if curl_ratio is not None:
+            self.curl_ratio = float(np.clip(curl_ratio, 1.08, 1.38))
 
     def reset(self):
         self.state = TouchpadState.IDLE
@@ -53,7 +78,45 @@ class TouchpadFSM:
         self.last_contact_point = None
         self.last_touch_time = None
 
-    def analyze_fingers(self, landmarks: np.ndarray, ext_thresh: float | None = None) -> dict[str, bool]:
+    @staticmethod
+    def _dist2d(a: np.ndarray, b: np.ndarray, aspect: float = 1.0) -> float:
+        return math.hypot((float(a[0]) - float(b[0])) * aspect, float(a[1]) - float(b[1]))
+
+    def _two_finger_gap_metrics(
+        self,
+        landmarks: np.ndarray,
+        aspect: float = 1.0,
+    ) -> tuple[float, float]:
+        """Measure lateral separation between Index (L8) and Middle (L12) perpendicular to finger axis."""
+        knuckle_span = self._dist2d(landmarks[5], landmarks[9], aspect)
+        palm_scale = max(
+            self._dist2d(landmarks[0], landmarks[9], aspect),
+            self._dist2d(landmarks[5], landmarks[17], aspect),
+            0.05,
+        )
+        ref_gap = max(knuckle_span, 0.18 * palm_scale)
+
+        # Combine Index and Middle shafts so single-finger blur/foreshortening preserves axis stability.
+        ax = ((float(landmarks[8][0]) - float(landmarks[5][0])) + (float(landmarks[12][0]) - float(landmarks[9][0]))) * aspect
+        ay = (float(landmarks[8][1]) - float(landmarks[5][1])) + (float(landmarks[12][1]) - float(landmarks[9][1]))
+        an = math.hypot(ax, ay)
+        if an < 1e-4:
+            ax = (float(landmarks[9][0]) - float(landmarks[0][0])) * aspect
+            ay = float(landmarks[9][1]) - float(landmarks[0][1])
+            an = math.hypot(ax, ay)
+        ux, uy = (0.0, -1.0) if an < 1e-4 else (ax / an, ay / an)
+
+        wx = (float(landmarks[8][0]) - float(landmarks[12][0])) * aspect
+        wy = float(landmarks[8][1]) - float(landmarks[12][1])
+        d_perp = abs(wx * uy - wy * ux)
+        return d_perp, ref_gap
+
+    def analyze_fingers(
+        self,
+        landmarks: np.ndarray,
+        ext_thresh: float | None = None,
+        aspect: float = 1.0,
+    ) -> dict[str, bool]:
         """Phân tích trạng thái duỗi/gập của các ngón tay so với cổ tay."""
         wrist = landmarks[0]
         threshold = ext_thresh if ext_thresh is not None else self.extension_ratio_enter
@@ -68,8 +131,8 @@ class TouchpadFSM:
 
         states = {}
         for name, tip_idx, pip_idx in finger_indices:
-            d_tip = float(np.linalg.norm(landmarks[tip_idx][:2] - wrist[:2]))
-            d_pip = float(np.linalg.norm(landmarks[pip_idx][:2] - wrist[:2]))
+            d_tip = self._dist2d(landmarks[tip_idx], wrist, aspect)
+            d_pip = self._dist2d(landmarks[pip_idx], wrist, aspect)
             is_extended = d_tip > threshold * d_pip
             is_curled = d_tip < self.curl_ratio * d_pip
             states[f"{name}_extended"] = is_extended
@@ -77,61 +140,80 @@ class TouchpadFSM:
 
         return states
 
-    def is_two_finger_touch_pose(self, landmarks: np.ndarray, is_maintaining: bool = False) -> bool:
+    def is_two_finger_touch_pose(
+        self,
+        landmarks: np.ndarray,
+        is_maintaining: bool = False,
+        aspect: float = 1.0,
+    ) -> bool:
         """Kiểm tra tư thế 2 ngón.
 
         Khi bắt đầu chạm (Enter):
-            Yêu cầu khắt khe: Trỏ & Giữa duỗi thẳng (> ratio_enter), Nhẫn & Út gập (< curl_ratio).
+            Trỏ & Giữa duỗi thẳng (> ratio_enter), Nhẫn & Út gập (< curl_ratio).
         Khi đang duy trì chạm/cuộn (Maintain - Hysteresis chống ngắt nhịp):
-            Hạ ngưỡng duỗi của Trỏ & Giữa (> ratio_maintain) và không bắt buộc gập khắt khe
-            nhẫn/út trừ khi cả 4 ngón đều mở rộng hoàn toàn (tư thế xòe tay).
+            Hạ ngưỡng duỗi của Trỏ & Giữa (> ratio_maintain), chịu đựng nhòe 1 ngón
+            trong khi vẩy nhanh, và chỉ hủy khi cả 4 ngón mở rộng hoàn toàn (xòe tay).
         """
         wrist = landmarks[0]
-        ratio_thresh = self.extension_ratio_maintain if is_maintaining else self.extension_ratio_enter
-
-        d_idx_tip = float(np.linalg.norm(landmarks[8][:2] - wrist[:2]))
-        d_idx_pip = float(np.linalg.norm(landmarks[6][:2] - wrist[:2]))
-        d_mid_tip = float(np.linalg.norm(landmarks[12][:2] - wrist[:2]))
-        d_mid_pip = float(np.linalg.norm(landmarks[10][:2] - wrist[:2]))
-
-        idx_extended = d_idx_tip > ratio_thresh * d_idx_pip
-        mid_extended = d_mid_tip > ratio_thresh * d_mid_pip
-
-        if not (idx_extended and mid_extended):
-            return False
+        d_idx_tip = self._dist2d(landmarks[8], wrist, aspect)
+        d_idx_pip = self._dist2d(landmarks[6], wrist, aspect)
+        d_mid_tip = self._dist2d(landmarks[12], wrist, aspect)
+        d_mid_pip = self._dist2d(landmarks[10], wrist, aspect)
+        d_perp, ref_gap = self._two_finger_gap_metrics(landmarks, aspect=aspect)
 
         if is_maintaining:
-            # Ở trạng thái duy trì: chỉ hủy nếu người dùng xòe cả bàn tay (mở cả 4 ngón)
-            d_ring_tip = float(np.linalg.norm(landmarks[16][:2] - wrist[:2]))
-            d_ring_pip = float(np.linalg.norm(landmarks[14][:2] - wrist[:2]))
-            d_pinky_tip = float(np.linalg.norm(landmarks[20][:2] - wrist[:2]))
-            d_pinky_pip = float(np.linalg.norm(landmarks[18][:2] - wrist[:2]))
+            if d_perp > self.finger_gap_maintain * ref_gap:
+                return False
+
+            d_ring_tip = self._dist2d(landmarks[16], wrist, aspect)
+            d_ring_pip = self._dist2d(landmarks[14], wrist, aspect)
+            d_pinky_tip = self._dist2d(landmarks[20], wrist, aspect)
+            d_pinky_pip = self._dist2d(landmarks[18], wrist, aspect)
             all_four_open = (
-                d_ring_tip > self.extension_ratio_enter * d_ring_pip
+                d_idx_tip > self.extension_ratio_enter * d_idx_pip
+                and d_mid_tip > self.extension_ratio_enter * d_mid_pip
+                and d_ring_tip > self.extension_ratio_enter * d_ring_pip
                 and d_pinky_tip > self.extension_ratio_enter * d_pinky_pip
             )
-            return not all_four_open
+            if all_four_open:
+                return False
 
-        # Khi bắt đầu chạm: ngón nhẫn và ngón út phải gập
-        f = self.analyze_fingers(landmarks, ext_thresh=self.extension_ratio_enter)
+            both_extended = (
+                d_idx_tip > self.extension_ratio_maintain * d_idx_pip
+                and d_mid_tip > self.extension_ratio_maintain * d_mid_pip
+            )
+            partial_blur_ok = (
+                (d_idx_tip > self.extension_ratio_maintain * d_idx_pip and d_mid_tip > 0.88 * d_mid_pip)
+                or (d_mid_tip > self.extension_ratio_maintain * d_mid_pip and d_idx_tip > 0.88 * d_idx_pip)
+            )
+            return bool(both_extended or partial_blur_ok)
+
+        idx_extended = d_idx_tip > self.extension_ratio_enter * d_idx_pip
+        mid_extended = d_mid_tip > self.extension_ratio_enter * d_mid_pip
+        if not (idx_extended and mid_extended):
+            return False
+        if d_perp > self.finger_gap_enter * ref_gap:
+            return False
+
+        f = self.analyze_fingers(landmarks, ext_thresh=self.extension_ratio_enter, aspect=aspect)
         return bool(f["ring_curled"] and f["pinky_curled"])
 
-    def is_explicit_lift_pose(self, landmarks: np.ndarray) -> bool:
+    def is_explicit_lift_pose(self, landmarks: np.ndarray, aspect: float = 1.0) -> bool:
         """Kiểm tra xem người dùng có chủ động gập cả 2 ngón hoặc xòe cả bàn tay hay không."""
         wrist = landmarks[0]
-        d_idx_tip = float(np.linalg.norm(landmarks[8][:2] - wrist[:2]))
-        d_idx_pip = float(np.linalg.norm(landmarks[6][:2] - wrist[:2]))
-        d_mid_tip = float(np.linalg.norm(landmarks[12][:2] - wrist[:2]))
-        d_mid_pip = float(np.linalg.norm(landmarks[10][:2] - wrist[:2]))
+        d_idx_tip = self._dist2d(landmarks[8], wrist, aspect)
+        d_idx_pip = self._dist2d(landmarks[6], wrist, aspect)
+        d_mid_tip = self._dist2d(landmarks[12], wrist, aspect)
+        d_mid_pip = self._dist2d(landmarks[10], wrist, aspect)
 
-        both_curled = (d_idx_tip < 1.02 * d_idx_pip) and (d_mid_tip < 1.02 * d_mid_pip)
+        both_curled = (d_idx_tip < 0.90 * d_idx_pip) and (d_mid_tip < 0.90 * d_mid_pip)
         if both_curled:
             return True
 
-        d_ring_tip = float(np.linalg.norm(landmarks[16][:2] - wrist[:2]))
-        d_ring_pip = float(np.linalg.norm(landmarks[14][:2] - wrist[:2]))
-        d_pinky_tip = float(np.linalg.norm(landmarks[20][:2] - wrist[:2]))
-        d_pinky_pip = float(np.linalg.norm(landmarks[18][:2] - wrist[:2]))
+        d_ring_tip = self._dist2d(landmarks[16], wrist, aspect)
+        d_ring_pip = self._dist2d(landmarks[14], wrist, aspect)
+        d_pinky_tip = self._dist2d(landmarks[20], wrist, aspect)
+        d_pinky_pip = self._dist2d(landmarks[18], wrist, aspect)
         all_four_open = (
             d_idx_tip > self.extension_ratio_enter * d_idx_pip
             and d_mid_tip > self.extension_ratio_enter * d_mid_pip
@@ -140,17 +222,41 @@ class TouchpadFSM:
         )
         return all_four_open
 
-    def update(self, landmarks: np.ndarray | None, timestamp_sec: float | None = None) -> TouchpadState:
+    def update(
+        self,
+        landmarks: np.ndarray | None,
+        timestamp_sec: float | None = None,
+        aspect: float = 1.0,
+    ) -> TouchpadState:
         """Cập nhật trạng thái cử chỉ từ frame hiện tại."""
-        grace = (self.holdover_frames < self.max_holdover_frames if timestamp_sec is None
-                 else self.last_touch_time is not None and timestamp_sec - self.last_touch_time <= 0.10)
-        if timestamp_sec is not None and self.last_touch_time is not None and timestamp_sec - self.last_touch_time > 0.2:
+        stale_cutoff = max(0.25, self.holdover_seconds + 0.09)
+        if timestamp_sec is not None and self.last_touch_time is not None and (timestamp_sec - self.last_touch_time) > stale_cutoff:
+            was_scrolling = self.state in (TouchpadState.SCROLLING, TouchpadState.TOUCH_DOWN)
+            re_touching = (
+                landmarks is not None
+                and self.is_two_finger_touch_pose(landmarks, is_maintaining=False, aspect=aspect)
+            )
+            if was_scrolling and not re_touching:
+                # Hand exited/opened past grace window: transition via LIFT_OFF so inertia glides instead of snapping to IDLE.
+                self.holdover_frames = 0
+                self.touch_frames = 0
+                self.release_frames += 1
+                self.last_touch_time = None
+                self.last_contact_point = None
+                self.state = TouchpadState.LIFT_OFF
+                return self.state
             self.reset()
-            grace = False
+
+        grace = (
+            self.holdover_frames < self.max_holdover_frames
+            if timestamp_sec is None
+            else (self.last_touch_time is not None and (timestamp_sec - self.last_touch_time) <= self.holdover_seconds)
+        )
+
         if landmarks is None:
-            # Nếu đang cuộn mà mất frame tạm thời (ví dụ mờ camera khi lướt nhanh)
-            if self.state == TouchpadState.SCROLLING and grace:
+            if self.state in (TouchpadState.SCROLLING, TouchpadState.TOUCH_DOWN) and grace:
                 self.holdover_frames += 1
+                self.state = TouchpadState.SCROLLING
                 return self.state
 
             self.holdover_frames = 0
@@ -162,7 +268,7 @@ class TouchpadFSM:
             return self.state
 
         is_maintaining = self.state in (TouchpadState.TOUCH_DOWN, TouchpadState.SCROLLING)
-        is_touching = self.is_two_finger_touch_pose(landmarks, is_maintaining=is_maintaining)
+        is_touching = self.is_two_finger_touch_pose(landmarks, is_maintaining=is_maintaining, aspect=aspect)
 
         if is_touching:
             self.last_touch_time = timestamp_sec
@@ -175,12 +281,11 @@ class TouchpadFSM:
             else:
                 self.state = TouchpadState.SCROLLING
         else:
-            # Kiểm tra xem người dùng chủ động gập ngón/xòe tay hay chỉ là rớt frame vi mô
-            explicit_lift = self.is_explicit_lift_pose(landmarks)
+            explicit_lift = self.is_explicit_lift_pose(landmarks, aspect=aspect)
 
-            if not explicit_lift and self.state == TouchpadState.SCROLLING and grace:
+            if not explicit_lift and self.state in (TouchpadState.TOUCH_DOWN, TouchpadState.SCROLLING) and grace:
                 self.holdover_frames += 1
-                # Duy trì SCROLLING trong khung ân hạn grace period
+                self.state = TouchpadState.SCROLLING
                 return self.state
 
             self.holdover_frames = 0

@@ -4,6 +4,15 @@ import cv2
 import numpy as np
 
 MODEL_PATH = Path(__file__).resolve().parent / "models" / "hand_landmarker.task"
+_MIRRORED_HANDEDNESS = {"left": "Right", "right": "Left"}
+
+
+def normalize_mirrored_handedness(label: str) -> str:
+    """Convert MediaPipe Tasks handedness on a horizontally mirrored frame back to the user's real hand."""
+    raw = str(label or "").strip()
+    return _MIRRORED_HANDEDNESS.get(raw.lower(), raw)
+
+
 CONNECTIONS = (
     (0, 1), (1, 2), (2, 3), (3, 4),
     (0, 5), (5, 6), (6, 7), (7, 8),
@@ -29,9 +38,9 @@ class HandDetector:
             ),
             running_mode=vision.RunningMode.VIDEO,
             num_hands=num_hands,
-            min_hand_detection_confidence=0.55,
-            min_hand_presence_confidence=0.50,
-            min_tracking_confidence=0.45,
+            min_hand_detection_confidence=0.40,
+            min_hand_presence_confidence=0.35,
+            min_tracking_confidence=0.25,
         )
         self.landmarker = vision.HandLandmarker.create_from_options(options)
         self.last_timestamp = -1
@@ -49,7 +58,7 @@ class HandDetector:
             category = result.handedness[index][0]
             hands.append({
                 "index": index,
-                "handedness": category.category_name,
+                "handedness": normalize_mirrored_handedness(category.category_name),
                 "handedness_score": float(category.score),
                 "landmarks": [{"x": float(p.x), "y": float(p.y), "z": float(p.z)} for p in landmarks],
             })

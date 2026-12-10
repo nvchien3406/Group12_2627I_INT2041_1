@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+import math
 import numpy as np
 
 
@@ -27,37 +28,39 @@ class TouchpadGeometry:
     """Module 1: Hình học Bounding Box Neo Cổ Tay (Wrist-Anchored Box).
 
     Tạo một mặt phẳng Touchpad ảo ổn định trong không gian 3D lấy gốc tọa độ tại cổ tay (Landmark 0)
-    và tỷ lệ giải phẫu từ cổ tay đến khớp gốc ngón giữa (Landmark 9).
+    và tỷ lệ giải phẫu chống co hụt theo góc nghiêng bàn tay (Aspect & Tilt-Resistant Palm Scale).
     """
 
     def __init__(self, width_ratio: float = 2.4, height_ratio: float = 2.0):
         self.width_ratio = width_ratio
         self.height_ratio = height_ratio
 
-    def compute_box(self, landmarks: np.ndarray) -> TouchpadBox:
+    def compute_box(self, landmarks: np.ndarray, aspect: float = 1.0) -> TouchpadBox:
         """Tính toán Touchpad Bounding Box từ mảng 21 landmarks (shape: (21, 3))."""
-        wrist = landmarks[0]       # Landmark 0: Wrist
-        middle_mcp = landmarks[9]  # Landmark 9: Middle MCP
+        wrist = landmarks[0]        # Landmark 0: Wrist
+        index_mcp = landmarks[5]    # Landmark 5: Index MCP
+        middle_mcp = landmarks[9]   # Landmark 9: Middle MCP
+        pinky_mcp = landmarks[17]   # Landmark 17: Pinky MCP
 
         xw, yw = float(wrist[0]), float(wrist[1])
         xm, ym = float(middle_mcp[0]), float(middle_mcp[1])
 
-        # Palm Height H_palm = khoảng cách bất biến Cổ tay -> Gốc ngón giữa
-        dx = xm - xw
-        dy = ym - yw
-        palm_height = float(np.sqrt(dx * dx + dy * dy))
-        palm_height = max(palm_height, 0.05)  # Tránh suy biến khi tay quá xa hoặc lỗi landmark
+        # Chống co hụt 2D khi bàn tay hơi nghiêng: lấy max(chiều dọc cổ tay->MCP9, chiều ngang MCP5->MCP17).
+        d_vert = math.hypot((xm - xw) * aspect, ym - yw)
+        d_horiz = math.hypot(
+            (float(pinky_mcp[0]) - float(index_mcp[0])) * aspect,
+            float(pinky_mcp[1]) - float(index_mcp[1]),
+        )
+        palm_height = max(d_vert, d_horiz, 0.05)
 
         box_width = self.width_ratio * palm_height
         box_height = self.height_ratio * palm_height
 
-        # Bounding Box bao quanh vùng thao tác:
         # Ngang: Căn giữa theo trục cổ tay
         x_min = xw - box_width * 0.5
         x_max = xw + box_width * 0.5
 
-        # Dọc: Neo tại cổ tay, vươn lên phía các ngón tay (y hướng lên trên là y nhỏ hơn trong ảnh)
-        # Cho phép một khoảng đệm 10% bên dưới cổ tay và 90% phía trên các ngón
+        # Dọc: Neo tại cổ tay, vươn lên phía các ngón tay
         y_max = yw + box_height * 0.15
         y_min = y_max - box_height
 
@@ -68,14 +71,14 @@ class TouchpadGeometry:
             y_max=float(y_max),
             wrist_x=xw,
             wrist_y=yw,
-            palm_height=palm_height,
-            width=box_width,
-            height=box_height,
+            palm_height=float(palm_height),
+            width=float(box_width),
+            height=float(box_height),
         )
 
     @staticmethod
     def get_touch_contact_point(landmarks: np.ndarray) -> np.ndarray:
-        """Tính tọa độ trung điểm của 2 đầu ngón tay tương tác (Ngón trỏ L8 & Ngón giữa L12)."""
-        index_tip = landmarks[8]
-        middle_tip = landmarks[12]
-        return (index_tip + middle_tip) * 0.5
+        """Tính tọa độ tiếp xúc 2 ngón (ưu tiên đầu ngón L8/L12 kèm neo ổn định khớp PIP L6/L10)."""
+        tip_mid = (landmarks[8] + landmarks[12]) * 0.5
+        pip_mid = (landmarks[6] + landmarks[10]) * 0.5
+        return tip_mid * 0.70 + pip_mid * 0.30

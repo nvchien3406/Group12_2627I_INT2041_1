@@ -50,11 +50,14 @@ def test_inertia_matches_elapsed_time_not_number_of_frames():
 def test_dropout_and_recovery_never_replay_missing_motion():
     p = KinematicsEngine()
     p.process(point(.6), S.TOUCH_DOWN, 0)
-    assert p.process(point(.58), S.SCROLLING, .033) < 0
-    assert p.process(None, S.SCROLLING, .066) == 0
-    assert p.process(point(.48), S.SCROLLING, .1) == 0
+    assert p.process(point(.55), S.SCROLLING, .033) < 0
+    assert p.process(point(.48), S.SCROLLING, .066) < 0
+    coast_delta = p.process(None, S.SCROLLING, .099)
+    assert coast_delta < 0
+    assert p.is_coasting is True
     assert p.process(point(.48), S.SCROLLING, .133) == 0
-    assert p.process(point(.47), S.SCROLLING, .166) < 0
+    assert p.process(point(.48), S.SCROLLING, .166) == 0
+    assert p.process(point(.47), S.SCROLLING, .199) < 0
 
 
 def test_stationary_jitter_does_not_drift():
@@ -82,8 +85,8 @@ def test_pose_holdover_uses_elapsed_time(fps):
     fsm.update(hand, 0)
     fsm.update(hand, 1 / fps)
     last = 1 / fps
-    assert fsm.update(None, last + .05) == S.SCROLLING
-    assert fsm.update(None, last + .11) == S.LIFT_OFF
+    assert fsm.update(None, last + .10) == S.SCROLLING
+    assert fsm.update(None, last + .18) == S.LIFT_OFF
 
 
 def test_full_pipeline_has_no_motion_on_retouch():

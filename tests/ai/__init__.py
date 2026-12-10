@@ -1,1 +1,1 @@
-"""Package kiem thu AI."""
+"""Kiểm thử thuật toán AI bằng tọa độ giả lập."""

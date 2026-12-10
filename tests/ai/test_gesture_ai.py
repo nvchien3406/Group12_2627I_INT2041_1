@@ -1,6 +1,7 @@
 import numpy as np
 from AI.filters.one_euro import OneEuroFilter3D
 from AI.gestures.fsm import GestureAction, GestureFSM, GestureFSMState
+from AI.hand_detector import normalize_mirrored_handedness
 from tests.ai.helpers import create_dummy_hand
 
 
@@ -41,3 +42,11 @@ def test_gesture_fsm_swipe_right():
     assert len(actions) == 1
     assert actions[0][1] == GestureAction.SWIPE_RIGHT
     assert fsm.state == GestureFSMState.COOLDOWN
+
+
+def test_normalize_mirrored_handedness_swaps_left_and_right():
+    assert normalize_mirrored_handedness("Left") == "Right"
+    assert normalize_mirrored_handedness("Right") == "Left"
+    assert normalize_mirrored_handedness("left") == "Right"
+    assert normalize_mirrored_handedness("right") == "Left"
+    assert normalize_mirrored_handedness("Unknown") == "Unknown"

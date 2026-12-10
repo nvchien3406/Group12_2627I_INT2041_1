@@ -72,3 +72,35 @@ def test_slow_camera_keeps_same_hand_and_scrolls_both_directions(fps, direction)
         total += delta
     assert resets == 1
     assert direction * total > 100
+
+
+def test_primary_hand_tracker_survives_fast_vertical_flick_and_handedness_flip():
+    from tests.touchpad.test_touchpad import create_mock_hand
+    tracker = PrimaryHandTracker()
+
+    def mock_dict(y, label="Right", score=0.99, x=0.5):
+        coords = create_mock_hand(wrist=(x, y), palm_len=0.15)
+        return {
+            "handedness": label,
+            "handedness_score": score,
+            "landmarks": [dict(zip(("x", "y", "z"), map(float, p))) for p in coords],
+        }
+
+    # Establish fast upward flick velocity
+    for i, y in enumerate([0.86, 0.78, 0.70]):
+        coords, changed = tracker.select([mock_dict(y)], i * 0.033)
+        assert coords is not None
+        assert changed is (i == 0)
+
+    # Dropped frame gap (dt=0.10s) with large displacement (0.70 -> 0.34) remains locked via adaptive gate
+    coords_jump, changed_jump = tracker.select([mock_dict(0.34)], 0.166)
+    assert coords_jump is not None and not changed_jump
+
+    # Single-hand motion-blur handedness flip ("Right" -> "Left") near predicted path preserves lock & label
+    coords_flip, changed_flip = tracker.select([mock_dict(0.28, label="Left", score=0.92)], 0.199)
+    assert coords_flip is not None and not changed_flip
+    assert tracker.label == "Right"
+
+    # Distant opposite hand (two hands or far swap) is still rejected
+    coords_far, changed_far = tracker.select([mock_dict(0.75, label="Left", score=0.95, x=0.2)], 0.232)
+    assert coords_far is None and not changed_far

@@ -255,3 +255,29 @@ def test_touchpad_fsm_grace_holdover_buffer():
     fsm.update(None)
     fsm.update(None)
     assert fsm.update(None) == TouchpadState.LIFT_OFF
+
+
+def test_two_finger_scroll_requires_fingers_pressed_closely_together():
+    """Hai ngón Trỏ & Giữa phải khép sát vào nhau mới vào SCROLLING; không phá holdover khi lướt nhanh."""
+    fsm = TouchpadFSM(max_holdover_frames=4, holdover_seconds=0.16)
+
+    # 1. V-sign (tách ngón Trỏ và Giữa ra) -> KHÔNG kích hoạt cuộn khi đang ở HOVER
+    v_hand = create_mock_hand()
+    v_hand[8, 0] -= 0.045  # d_perp ~ 2.5 * ref_gap (> finger_gap_enter 1.15)
+    assert fsm.update(v_hand, 0.00) == TouchpadState.HOVER
+    assert fsm.update(v_hand, 0.03) == TouchpadState.HOVER
+
+    # 2. Khép sát 2 ngón Trỏ + Giữa vào nhau -> TOUCH_DOWN -> SCROLLING
+    close_hand = create_mock_hand()
+    close_hand[8, 0] = close_hand[12, 0] - 0.025
+    assert fsm.update(close_hand, 0.06) == TouchpadState.TOUCH_DOWN
+    assert fsm.update(close_hand, 0.09) == TouchpadState.SCROLLING
+
+    # 3. Nhiễu tách nhẹ khi đang lướt nhanh (1.6 * ref_gap <= 2.00 maintain) -> giữ SCROLLING mượt
+    slight_gap = create_mock_hand()
+    slight_gap[8, 0] = slight_gap[12, 0] - 0.048
+    assert fsm.update(slight_gap, 0.12) == TouchpadState.SCROLLING
+
+    # 4. Giữ V-sign tách rộng quá holdover_seconds (0.16s) -> thoát mượt sang LIFT_OFF kích hoạt quán tính
+    assert fsm.update(v_hand, 0.15) == TouchpadState.SCROLLING  # Còn trong holdover window (không khựng ngay lập tức)
+    assert fsm.update(v_hand, 0.35) == TouchpadState.LIFT_OFF

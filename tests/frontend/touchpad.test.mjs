@@ -83,6 +83,34 @@ export async function runTests() {
     for (let t = 616.67; t < 745; t += 16.67) frame(t);
     assert(Math.abs(total - 25) < .02, 'reversal must not finish scrolling in the old direction');
     results.push('direction reversal cancels old pending movement');
+
+    // Adaptive packet cadence smoothing (20fps camera = 50ms packets rendered on 60Hz frames) + softBrake
+    renderer.reset();
+    let cadTotal = 0;
+    const cadRenderer = new ScrollRenderer(d => { cadTotal += d; }, () => true);
+    now = 1000; cadRenderer.push(25);
+    now = 1016.67; frame(now);
+    now = 1033.33; frame(now);
+    now = 1050; frame(now); cadRenderer.push(25);
+    now = 1066.67; frame(now);
+    now = 1083.33; frame(now);
+    now = 1100; frame(now); cadRenderer.push(25);
+    now = 1116.67; frame(now);
+    now = 1133.33; frame(now);
+    now = 1150; frame(now);
+    const beforeFourth = cadTotal;
+    cadRenderer.push(25);
+    const pendingAtFourth = cadRenderer.pending;
+    frame(1166.67);
+    const firstTickShare = (cadTotal - beforeFourth) / Math.max(pendingAtFourth, 1);
+    assert(firstTickShare < 0.55, `20fps cadence should spread across 60Hz ticks cleanly, got share=${firstTickShare}`);
+    for (let t = 1183.33; t < 1500; t += 16.67) { now = t; frame(t); }
+    assert(Math.abs(cadTotal - 100) < 0.02, `cadence smoothing must preserve total scroll 100, got ${cadTotal}`);
+    now = 2000; cadRenderer.push(40);
+    cadRenderer.softBrake();
+    assert(cadRenderer.pending === 10, 'softBrake must damp pending scroll instead of hard zeroing mid-flick');
+    cadRenderer.reset();
+    results.push('adaptive 20fps->60Hz scroll spreading and softBrake verified');
     return results;
   } finally {
     for (const [name, descriptor] of originals) {

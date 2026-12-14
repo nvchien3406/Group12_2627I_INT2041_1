@@ -1,89 +1,1247 @@
 <!doctype html>
-<html lang="vi">
+<html lang="vi" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
-  <title>Gesture Slide · Baseline</title>
-  <link rel="stylesheet" href="/static/styles.css?v=note-1">
+  <meta name="color-scheme" content="dark light">
+  <title>Gesture Slide · Không gian đọc &amp; điều khiển tài liệu không chạm</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.ico">
+  <link rel="stylesheet" href="/static/styles.css?v=hci-16">
 </head>
 <body>
   <header class="header">
-    <a class="brand" href="/" aria-label="Gesture Slide trang chính">
-      <span class="brand-icon" aria-hidden="true">G</span>
-      <span>Gesture Slide<span class="brand-caption">KHÔNG GIAN TRÌNH CHIẾU</span></span>
+    <a class="brand" href="#overview" data-nav-view="overview" aria-label="Gesture Slide trang chủ">
+      <span class="brand-icon" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+          <path d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+          <path d="M14 3v5h5" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+          <path d="M8.5 15.5 11.5 12.5 13.5 14.5 16.5 11.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </span>
+      <span class="brand-name">Gesture Slide</span>
     </a>
-    <div class="header-right"><span class="version">BASELINE 01</span><span id="serverStatus" class="server-status">Đang kết nối…</span></div>
+
+    <nav id="mainNav" class="main-nav" aria-label="Điều hướng chính">
+      <div id="navPillIndicator" class="nav-pill-indicator" aria-hidden="true"></div>
+      <button type="button" class="nav-tab is-active" data-view="overview" aria-current="page">Trang chủ</button>
+      <button type="button" class="nav-tab" data-view="workspace">Đọc PDF</button>
+      <button type="button" class="nav-tab" data-view="library">Kho tài liệu</button>
+      <button type="button" class="nav-tab" data-view="notes">Ghi chú</button>
+      <button type="button" class="nav-tab" data-view="guide">Hướng dẫn</button>
+    </nav>
+
+    <div class="header-right">
+      <button id="cmdPaletteButton" type="button" class="cmd-trigger" title="Mở bảng lệnh nhanh (Ctrl + K)" hidden>
+        <span class="cmd-trigger-label">Lệnh nhanh</span>
+        <kbd class="keycap">Ctrl K</kbd>
+      </button>
+      <div class="hand-quick-switch" role="group" aria-label="Chọn tay điều khiển duy nhất">
+        <button id="quickHandLeft" type="button" class="hand-switch-btn" data-quick-hand="left" aria-pressed="false" title="Chỉ nhận diện Tay trái">Tay trái</button>
+        <button id="quickHandRight" type="button" class="hand-switch-btn is-active" data-quick-hand="right" aria-pressed="true" title="Chỉ nhận diện Tay phải">Tay phải</button>
+      </div>
+      <button id="startTourButton" type="button" class="button secondary compact-btn" title="Xem lại hướng dẫn 6 tính năng cốt lõi từng bước">Hướng dẫn nhanh</button>
+      <button id="soundMuteButton" type="button" class="icon-button sound-btn" aria-pressed="false" title="Tắt / bật âm thanh thông báo lệnh" aria-label="Tắt hoặc bật âm thanh thông báo">
+        <svg class="sound-icon icon-sound-on" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M11 5 6 9H3v6h3l5 4V5Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+          <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.8a9 9 0 0 1 0 12.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+        <svg class="sound-icon icon-sound-off" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M11 5 6 9H3v6h3l5 4V5Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+          <path d="m16 9 5 6M21 9l-5 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+        </svg>
+      </button>
+      <button id="themeToggleButton" type="button" class="icon-button theme-btn" title="Chuyển giao diện Sáng / Tối" aria-label="Đổi giao diện Sáng Tối">
+        <svg class="theme-icon icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.5"/>
+          <path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        </svg>
+        <svg class="theme-icon icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M20.2 14.4A8.5 8.5 0 0 1 9.6 3.8a8.5 8.5 0 1 0 10.6 10.6Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+        </svg>
+      </button>
+      <span id="serverStatus" class="server-status" hidden>Đang kết nối…</span>
+      <button id="openAuthButton" type="button" class="button nav-auth-btn compact">Đăng nhập</button>
+      <div id="userChip" class="user-chip" hidden>
+        <span id="userDisplayName" class="user-name"></span>
+        <button id="logoutButton" type="button" class="button secondary compact">Đăng xuất</button>
+      </div>
+    </div>
   </header>
-  <main>
-    <div class="intro">
-      <div><p class="eyebrow">PDF + MEDIAPIPE</p><h1>Bắt đầu từ bàn tay của bạn.</h1><p class="lead">Mở tài liệu, bật camera và xem các khớp tay được nhận diện theo thời gian thực.</p></div>
-      <label class="button primary import-button" for="pdfInput"><span aria-hidden="true">+</span> Import PDF</label>
-      <input id="pdfInput" type="file" accept="application/pdf,.pdf" class="visually-hidden">
-    </div>
-    <div class="steps" aria-label="Các bước sử dụng">
-      <span id="stepPdf" class="step active"><b>1</b> Mở PDF</span><span class="step-divider"></span>
-      <span id="stepCamera" class="step"><b>2</b> Bật camera</span><span class="step-divider"></span>
-      <span id="stepHand" class="step"><b>3</b> Đưa tay vào khung hình</span>
-    </div>
+
+  <main class="app-main">
     <div id="errorBanner" class="error-banner" role="alert" hidden></div>
-    <div class="workspace">
-      <section class="document-panel panel" aria-label="Tài liệu PDF">
-        <div class="panel-header"><div class="document-title"><span class="file-badge">PDF</span><span id="fileName">Chưa có tài liệu</span></div><span id="pdfStatus" class="muted">Chọn một file để bắt đầu</span></div>
-        <div class="viewer-toolbar" aria-label="Cách hiển thị PDF">
-          <div class="mode-toggle" aria-label="Chế độ tương tác">
-            <button id="readModeButton" class="button secondary" aria-pressed="true" disabled>Đọc</button>
-            <button id="noteModeButton" class="button secondary" aria-pressed="false" disabled>✎ Note</button>
-          </div>
-          <label for="viewMode">Hiển thị</label>
-          <select id="viewMode" disabled>
-            <option value="auto">Tự động</option><option value="page">Vừa toàn bộ trang</option>
-            <option value="width">Vừa chiều rộng</option><option value="custom">Thu/phóng tùy chỉnh</option>
-          </select>
-          <button id="zoomOut" class="icon-button" aria-label="Thu nhỏ" disabled>−</button>
-          <output id="zoomLevel" aria-live="polite">—</output>
-          <button id="zoomIn" class="icon-button" aria-label="Phóng to" disabled>+</button>
-          <button id="presentationButton" class="button primary" disabled>Trình chiếu</button>
-        </div>
-        <div id="noteTools" class="note-tools" hidden>
-          <div class="note-actions" aria-label="Công cụ ghi chú">
-            <button id="notePen" class="button secondary" aria-pressed="true">Bút</button>
-            <button id="noteEraser" class="button secondary" aria-pressed="false" title="Tẩy toàn bộ nét chạm vào">Tẩy nét</button>
-            <label>Màu <input id="noteColor" type="color" value="#e53935" aria-label="Màu bút"></label>
-            <label>Nét <select id="noteWidth" aria-label="Độ dày nét"><option value="1">Mảnh</option><option value="2" selected>Vừa</option><option value="4">Đậm</option><option value="6">Rất đậm</option></select></label>
-            <button id="noteUndo" class="button secondary" disabled title="Ctrl+Z">Hoàn tác</button>
-            <button id="noteExport" class="button primary" disabled>Tải PDF có ghi chú</button>
-          </div>
-          <p id="noteStatus" role="status">Bật camera, đưa ngón trỏ vào khung để hiện con trỏ. Chụm ngón cái và trỏ để viết, tách để dừng. Bạn cũng có thể vẽ bằng chuột.</p>
-          <small>Ghi chú tự lưu trong trình duyệt theo tài liệu · Esc để về Đọc · Bản PDF gốc giữ nguyên.</small>
-        </div>
-        <p id="viewHint" class="view-hint" aria-live="polite">Mở PDF để chọn cách hiển thị.</p>
-        <div id="pdfStage" class="pdf-stage">
-          <div id="gestureHud" class="gesture-hud" hidden></div>
-          <div id="pdfEmpty" class="empty-state">
-            <svg width="70" height="78" viewBox="0 0 70 78" fill="none" aria-hidden="true"><path d="M15 3h26l17 18v53H15a8 8 0 0 1-8-8V11a8 8 0 0 1 8-8Z" fill="#fff" stroke="#c8d4cc" stroke-width="2"/><path d="M40 3v19h18M20 38h25M20 48h25M20 58h16" stroke="#83998b" stroke-width="2" stroke-linecap="round"/></svg>
-            <h2>Tài liệu của bạn ở đây</h2><p>Chọn một file PDF từ máy tính.<br>Mỗi trang PDF sẽ là một slide.</p>
-            <label class="button secondary" for="pdfInput">Chọn file PDF</label><small>Tối đa 50 MB · File được đọc trong trình duyệt</small>
-          </div>
-          <div id="canvasHost" hidden></div>
-        </div>
-        <div class="document-footer"><span class="muted" id="documentHint">Có thể dùng phím ← và → để đổi trang</span><nav aria-label="Chuyển trang"><button id="previousPage" class="icon-button" title="Trang trước" aria-label="Trang trước" disabled>←</button><span id="pageCounter">— / —</span><button id="nextPage" class="icon-button" title="Trang tiếp" aria-label="Trang tiếp" disabled>→</button></nav></div>
-      </section>
-      <aside class="camera-column">
-        <section class="panel camera-panel" aria-label="Nhận diện bàn tay">
-          <div class="panel-header"><h2>Camera & bàn tay</h2><span id="cameraBadge" class="badge">Đã tắt</span></div>
-          <div class="camera-stage"><img id="cameraPreview" alt="Camera soi gương với khung xương bàn tay" hidden><div id="cameraEmpty" class="camera-empty"><svg width="46" height="38" viewBox="0 0 46 38" fill="none" aria-hidden="true"><rect x="2" y="8" width="42" height="27" rx="7" stroke="currentColor" stroke-width="2"/><circle cx="23" cy="22" r="8" stroke="currentColor" stroke-width="2"/><path d="m12 8 4-5h14l4 5" stroke="currentColor" stroke-width="2"/></svg><p id="cameraPlaceholder">Mở PDF để bật camera</p></div></div>
-          <div class="camera-controls"><div class="camera-select-row"><label for="cameraIndex">Thiết bị</label><select id="cameraIndex"><option value="0">Camera 0 · mặc định</option><option value="1">Camera 1</option><option value="2">Camera 2</option><option value="3">Camera 3</option><option value="4">Camera 4</option></select></div><button id="cameraButton" class="button primary full-width" disabled>Bật camera</button><p id="cameraMessage" class="camera-message" aria-live="polite">Chọn PDF trước khi bắt đầu nhận diện.</p></div>
-          <div class="metrics"><div><strong id="handCount">—</strong><span>Bàn tay</span></div><div><strong id="cameraFps">—</strong><span>FPS xử lý</span></div><div><strong id="processingTime">—</strong><span>ms / frame</span></div></div>
-          <div id="handDetails" class="hand-details" aria-live="polite"></div>
-        </section>
-        <section class="guide"><span class="guide-icon" aria-hidden="true">✳</span><div><h3>Cử chỉ điều khiển thông minh</h3><p>• <b>2 ngón (Trỏ &amp; Giữa):</b> Chạm Touchpad ảo để cuộn mượt PDF (Đẩy lên = Cuộn xuống, Kéo xuống = Cuộn lên, có quán tính).<br>• <b>Xòe cả bàn tay:</b> Quẹt ngang để chuyển trang slide.</p></div></section>
-        <p class="local-note">Ảnh được xử lý trên máy đang chạy ứng dụng. Tích hợp Virtual Touchpad &amp; Gesture Navigation: Cuộn PDF trực tiếp và chuyển slide tự nhiên.</p>
+    <input id="pdfInput" type="file" accept="application/pdf,.pdf" class="visually-hidden">
+
+    <!-- ==================== VIEW 1: TRANG CHỦ (6-SCREEN SCROLL-STORY) ==================== -->
+    <section id="viewOverview" class="app-view is-active" data-view-panel="overview" aria-label="Giới thiệu Gesture Slide">
+      <aside class="story-dots" aria-label="Thanh cuộn các phần giới thiệu">
+        <button type="button" class="story-dot is-active" data-story-dot="0" title="Giới thiệu"></button>
+        <button type="button" class="story-dot" data-story-dot="1" title="Cử chỉ tương tác"></button>
+        <button type="button" class="story-dot" data-story-dot="2" title="Trải nghiệm liền mạch"></button>
+        <button type="button" class="story-dot" data-story-dot="3" title="Giọng nói & Tóm tắt AI"></button>
+        <button type="button" class="story-dot" data-story-dot="4" title="Khởi động nhanh"></button>
+        <button type="button" class="story-dot" data-story-dot="5" title="Bắt đầu"></button>
       </aside>
-    </div>
-    <footer class="page-footer"><span>Gesture Slide / Nhóm HMI</span><span>21 khớp mỗi bàn tay · Tối đa 2 tay · Hình soi gương</span></footer>
+
+      <!-- Screen 1: Hero & Ambient Showcase -->
+      <section class="story-screen story-hero" data-story-index="0" data-mood="crimson">
+        <div class="hero-beams" aria-hidden="true"></div>
+        <div class="story-inner hero-stack">
+          <div class="intro" data-reveal>
+            <div class="hero-copy">
+              <p class="eyebrow">DÀNH CHO THUYẾT TRÌNH &amp; GIẢNG DẠY</p>
+              <h1>Rời khỏi bàn phím<br><span class="hero-gradient-text">Làm chủ mọi trang trình chiếu</span></h1>
+              <p class="lead">Chuyển trang mượt mà, đánh dấu trực tiếp lên slide đang chiếu và tóm tắt nhanh bằng giọng nói ngay tại chỗ — mọi thứ xử lý riêng tư trên máy bạn.</p>
+              <div class="hero-cta-row">
+                <label class="button primary import-button" for="pdfInput"><span aria-hidden="true">+</span> Mở tài liệu của bạn</label>
+                <button id="heroOpenWorkspaceBtn" type="button" class="button secondary">Mở không gian đọc</button>
+                <button id="heroExploreGuideBtn" type="button" class="button ghost-btn">Xem hướng dẫn cử chỉ</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="hero-bezel" data-reveal data-spotlight>
+            <div class="bezel-chrome">
+              <div class="bezel-dots"><span></span><span></span><span></span></div>
+              <span class="bezel-title">Không gian đọc thông minh</span>
+              <span class="bezel-chrome-spacer" aria-hidden="true"></span>
+            </div>
+            <div class="bezel-body">
+              <div class="bezel-preview-grid">
+                <div class="bezel-preview-card">
+                  <span class="bezel-kicker">01 · ĐIỀU HƯỚNG</span>
+                  <strong>Cuộn nhẹ, đọc êm</strong>
+                  <p>Di chuyển mượt qua hàng chục trang PDF mà không cần chạm chuột hay bàn phím.</p>
+                </div>
+                <div class="bezel-preview-card">
+                  <span class="bezel-kicker">02 · GHI CHÚ</span>
+                  <strong>Highlight thẳng hàng</strong>
+                  <p>Đánh dấu ý quan trọng chỉ với động tác chụm hai ngón tay ngay trước webcam.</p>
+                </div>
+                <div class="bezel-preview-card">
+                  <span class="bezel-kicker">03 · GHI NHỚ</span>
+                  <strong>Tóm gọn nội dung</strong>
+                  <p>Lưu lại bản tóm tắt và ghi chú theo từng trang để ôn tập hoặc trình bày.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Screen 2: Interactive Gesture Showcase -->
+      <section class="story-screen story-showcase" data-story-index="1" data-mood="obsidian">
+        <div class="story-inner">
+          <div class="section-heading" data-reveal>
+            <p class="eyebrow">TƯƠNG TÁC TỰ NHIÊN</p>
+            <h2>All magics are at your fingertips</h2>
+            <p class="section-sub">Các động tác được tách bạch theo thói quen hằng ngày — không lo bấm nhầm khi đang nói chuyện hay chuyển slide.</p>
+          </div>
+
+          <div class="showcase-shell" data-reveal>
+            <div id="showcaseTabs" class="showcase-tabs" role="tablist" aria-label="Minh họa cử chỉ tương tác">
+              <button type="button" class="showcase-tab is-active" data-showcase-tab="scroll" role="tab" aria-selected="true">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M7 9l5-4 5 4M7 15l5 4 5-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                Cuộn trang
+              </button>
+              <button type="button" class="showcase-tab" data-showcase-tab="highlight" role="tab" aria-selected="false">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m14.5 5.5 4 4L9 19H5v-4l9.5-9.5Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+                Tô sáng &amp; Ghi chú
+              </button>
+              <button type="button" class="showcase-tab" data-showcase-tab="meta" role="tab" aria-selected="false">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                Chuyển chế độ &amp; Khóa
+              </button>
+              <button type="button" class="showcase-tab" data-showcase-tab="calibrate" role="tab" aria-selected="false">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M12 8.5v3.5l2.5 1.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                Làm quen 5 giây
+              </button>
+            </div>
+
+            <div class="showcase-stage" data-spotlight>
+              <div class="showcase-pane is-active" data-showcase-pane="scroll">
+                <div class="showcase-copy">
+                  <span class="bezel-kicker">ĐỌC TÀI LIỆU</span>
+                  <h3>Cuộn trang mượt như dùng trackpad</h3>
+                  <p>Lướt nhẹ hai ngón để đi qua các trang, giữ yên tay để dừng đúng đoạn đang giảng; hệ thống tự bám theo tay bạn kể cả khi đứng xa hay có người đi ngang.</p>
+                </div>
+                <div class="showcase-visual visual-scroll">
+                  <div class="mock-window">
+                    <div class="mock-win-head">
+                      <span>Bai_giang_HCI.pdf</span>
+                      <span class="mock-status-pill">Trang 12 / 36</span>
+                    </div>
+                    <div class="mock-win-body mock-scroll-body">
+                      <div class="mock-scroll-feed">
+                        <div class="mock-doc-title-bar"></div>
+                        <div class="mock-line w92"></div>
+                        <div class="mock-line w78"></div>
+                        <div class="mock-line accent-soft w85"></div>
+                        <div class="mock-line w70"></div>
+                        <div class="mock-line w88"></div>
+                        <div class="mock-line w64"></div>
+                      </div>
+                      <div class="mock-scrollbar-track"><div class="mock-scrollbar-thumb"></div></div>
+                    </div>
+                    <div class="mock-win-foot">
+                      <span>Lướt nhanh qua trang</span>
+                      <span>Giữ tay để dừng ngay</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="showcase-pane" data-showcase-pane="highlight" hidden>
+                <div class="showcase-copy">
+                  <span class="bezel-kicker">ĐÁNH DẤU Ý CHÍNH</span>
+                  <h3>Chụm ngón để highlight những điều quan trọng</h3>
+                  <p>Đưa ngón trỏ để ngắm đúng dòng chữ cần nhấn, chụm nhẹ ngón cái và trỏ để tô sáng mượt mà, chuyển nhanh sang bút tự do hoặc tẩy nét lỗi, và ghim ghi chú giọng nói ngay cạnh đoạn vừa chọn.</p>
+                </div>
+                <div class="showcase-visual visual-highlight">
+                  <div class="mock-window">
+                    <div class="mock-win-head">
+                      <span>Chế độ Tô sáng</span>
+                      <span class="mock-status-pill">Thẳng theo dòng</span>
+                    </div>
+                    <div class="mock-win-body mock-highlight-body">
+                      <div class="mock-line w88"></div>
+                      <div class="mock-highlight-row">
+                        <div class="mock-highlight-sweep"></div>
+                        <span class="mock-pointer-dot" aria-hidden="true"></span>
+                      </div>
+                      <div class="mock-line w74"></div>
+                      <div class="mock-margin-note">
+                        <span class="mock-note-badge">#1</span>
+                        <span>Ý trọng tâm phần 2 · Ghim ngay cạnh dòng</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="showcase-pane" data-showcase-pane="meta" hidden>
+                <div class="showcase-copy">
+                  <span class="bezel-kicker">AN TOÀN KHI THUYẾT TRÌNH</span>
+                  <h3>Chuyển chế độ có chủ đích, khóa tay chỉ trong một nhịp</h3>
+                  <p>Từ màn hình Đọc, bạn giơ ngón cái nửa giây để mở chế độ Tô sáng, hoặc nắm gọn bàn tay để Khóa toàn bộ cử chỉ khi cần xoay người trao đổi với khán giả.</p>
+                </div>
+                <div class="showcase-visual visual-meta">
+                  <div class="mock-window mock-meta-window">
+                    <div class="mock-state-row">
+                      <div class="mock-state-card is-lit">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                        <div>
+                          <strong>Đang đọc</strong>
+                          <span>Cuộn &amp; chuyển trang mượt</span>
+                        </div>
+                      </div>
+                      <div class="mock-dwell-row">
+                        <span>Giơ ngón cái · 0.6s</span>
+                        <div class="mock-dwell-track"><div class="mock-dwell-fill"></div></div>
+                      </div>
+                      <div class="mock-state-card">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m14.5 5.5 4 4L9 19H5v-4l9.5-9.5Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+                        <div>
+                          <strong>Tô sáng</strong>
+                          <span>Chụm ngón đánh dấu nét thẳng</span>
+                        </div>
+                      </div>
+                      <div class="mock-dwell-row">
+                        <span>Nắm bàn tay · 0.7s</span>
+                        <div class="mock-dwell-track"><div class="mock-dwell-fill delay-alt"></div></div>
+                      </div>
+                      <div class="mock-state-card">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.5"/></svg>
+                        <div>
+                          <strong>Đã khóa</strong>
+                          <span>Thoải mái trao đổi trước lớp</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="showcase-pane" data-showcase-pane="calibrate" hidden>
+                <div class="showcase-copy">
+                  <span class="bezel-kicker">CÁ NHÂN HÓA</span>
+                  <h3>Tự khớp với cỡ tay của riêng bạn trong 5 giây</h3>
+                  <p>Chỉ cần làm theo 3 tư thế mẫu một lần duy nhất. Hệ thống tự nhận diện tỷ lệ bàn tay to nhỏ khác nhau và tối ưu cho trải nghiệm của chính bạn.</p>
+                </div>
+                <div class="showcase-visual visual-cal">
+                  <div class="mock-window">
+                    <div class="cal-step-pill is-done">
+                      <span class="cal-pose-icon" aria-hidden="true">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M12 3v7M8 5v6M16 5v6M5 9v5a7 7 0 0 0 14 0v-3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                      </span>
+                      <span>1. Xòe tay tự nhiên</span>
+                      <span class="cal-check">Hoàn tất</span>
+                    </div>
+                    <div class="cal-step-pill is-done">
+                      <span class="cal-pose-icon" aria-hidden="true">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M10 13V4M14 13V4M7 13v3a5 5 0 0 0 10 0v-2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                      </span>
+                      <span>2. Giơ hai ngón</span>
+                      <span class="cal-check">Hoàn tất</span>
+                    </div>
+                    <div class="cal-step-pill is-active">
+                      <span class="cal-pose-icon" aria-hidden="true">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="9" r="3" stroke="currentColor" stroke-width="1.5"/><path d="M7 14a5 5 0 0 0 10 0" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                      </span>
+                      <span>3. Chụm ngón</span>
+                      <span class="cal-check">Sẵn sàng</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Screen 3: Asymmetric Bento Grid -->
+      <section class="story-screen story-bento" data-story-index="2" data-mood="obsidian">
+        <div class="story-inner">
+          <div class="section-heading" data-reveal>
+            <p class="eyebrow">TRẢI NGHIỆM LIỀN MẠCH</p>
+            <h2>Thiết kế cho tốc độ,<br>sự chính xác và tập trung</h2>
+          </div>
+
+          <div class="bento-grid">
+            <article class="bento-card bento-wide" data-spotlight data-reveal>
+              <div class="bento-visual bento-vis-hand" aria-hidden="true">
+                <div class="mini-ui-split">
+                  <div class="mini-seg-wrap">
+                    <span class="mini-ui-label">Chọn tay điều khiển</span>
+                    <div class="mini-segmented">
+                      <span>Tay trái</span>
+                      <span class="is-chosen">Tay phải</span>
+                    </div>
+                    <div class="mini-status-line"><span class="mini-dot-live"></span>Đang bám tay chính · Bỏ qua người đi ngang</div>
+                  </div>
+                  <div class="mini-pip-box">
+                    <div class="mini-pip-head"><span>Camera góc nhỏ</span><span class="mini-dot-live"></span></div>
+                    <div class="mini-pip-stage">
+                      <svg width="28" height="28" viewBox="0 0 24 24" fill="none"><path d="M9 12V6a1.5 1.5 0 0 1 3 0v5M12 11V5a1.5 1.5 0 0 1 3 0v6M15 11.5V8a1.5 1.5 0 0 1 3 0v7a6 6 0 0 1-12 0v-3.5a1.5 1.5 0 0 1 3 0" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="bento-copy">
+                <h3>Nhận diện tay thông minh</h3>
+                <p>Chỉ bám theo bàn tay bạn chọn (Trái hoặc Phải), bỏ qua người đi ngang qua khung hình. Có thể thu nhỏ camera thành góc nổi để tập trung đọc tài liệu.</p>
+              </div>
+            </article>
+
+            <article class="bento-card" data-spotlight data-reveal>
+              <div class="bento-visual bento-vis-library" aria-hidden="true">
+                <div class="mini-file-row is-active-row">
+                  <div class="mini-file-meta"><strong>Bao_cao_HCI.pdf</strong><span>Trang 14 / 32</span></div>
+                  <div class="mini-progress-track"><div class="mini-progress-fill w60"></div></div>
+                </div>
+                <div class="mini-file-row">
+                  <div class="mini-file-meta"><strong>Slide_Bao_ve.pdf</strong><span>Trang 6 / 18</span></div>
+                  <div class="mini-progress-track"><div class="mini-progress-fill w35"></div></div>
+                </div>
+              </div>
+              <div class="bento-copy">
+                <h3>Kho tài liệu cá nhân</h3>
+                <p>Lưu sẵn tài liệu PDF theo tài khoản, tự nhận biết tệp trùng để không tốn chỗ, và mở lại là nhảy đúng trang bạn đang đọc dở.</p>
+              </div>
+            </article>
+
+            <article class="bento-card" data-spotlight data-reveal>
+              <div class="bento-visual bento-vis-notes" aria-hidden="true">
+                <div class="mini-notes-head"><span>Trang 5</span><span>2 ghi chú · 3 vệt tô</span></div>
+                <div class="mini-note-item"><span class="mini-num">#1</span><span>Khung đánh giá trải nghiệm</span></div>
+                <div class="mini-note-item"><span class="mini-num">#2</span><span>Lưu ý khi trình bày trước lớp</span></div>
+              </div>
+              <div class="bento-copy">
+                <h3>Ghi chú gọn theo từng trang</h3>
+                <p>Tự gom mọi vệt tô sáng và thẻ ghi chú #1, #2 theo đúng số trang — dễ rà lại ý chính, hoàn tác tới 50 bước hoặc xóa riêng từng ghi chú.</p>
+              </div>
+            </article>
+
+            <article class="bento-card" data-spotlight data-reveal>
+              <div class="bento-visual bento-vis-voice" aria-hidden="true">
+                <div class="mini-cmd-box">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><rect x="9" y="3" width="6" height="11" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+                  <span class="mini-cmd-text">“Hệ thống, tóm tắt trang 5”</span>
+                  <kbd class="keycap">V</kbd>
+                </div>
+                <div class="mini-cmd-suggest">Hệ thống sang trang 12</div>
+                <div class="mini-cmd-suggest muted-s">Hệ thống ghim ghi chú mới</div>
+              </div>
+              <div class="bento-copy">
+                <h3>Ra lệnh giọng nói không lẫn tạp âm</h3>
+                <p>Mic không bật liên tục để tránh thu nhầm tiếng giảng bài. Chỉ lắng nghe khi bạn giơ ký hiệu tay hoặc giữ phím V và nói “Hệ thống...”.</p>
+              </div>
+            </article>
+
+            <article class="bento-card" data-spotlight data-reveal>
+              <div class="bento-visual bento-vis-export" aria-hidden="true">
+                <div class="mini-export-doc">
+                  <div class="mini-line w70"></div>
+                  <div class="mini-line accent-gold w88"></div>
+                  <div class="mini-line w60"></div>
+                </div>
+                <div class="mini-export-bar">
+                  <span>Bao_cao_noted.pdf</span>
+                  <span class="mini-export-pill">Tải PDF</span>
+                </div>
+              </div>
+              <div class="bento-copy">
+                <h3>Xuất bản PDF giữ nguyên độ nét</h3>
+                <p>Gộp trực tiếp mọi nét tô sáng và ghi chú vào tệp PDF tải về ngay trên trình duyệt — chữ gốc bên dưới vẫn rõ nét để lưu trữ hoặc chia sẻ.</p>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Screen 4: AI Intelligence & Voice Spotlight -->
+      <section class="story-screen story-ai" data-story-index="3" data-mood="obsidian">
+        <div class="story-inner ai-split">
+          <div class="ai-copy" data-reveal>
+            <p class="eyebrow">GIỌNG NÓI PHẢN XẠ NHANH · TRỢ LÝ AI</p>
+            <h2>Ra lệnh bằng tiếng Việt tự nhiên<br><span class="violet-gradient-text">Tóm tắt sâu bằng AI</span></h2>
+            <p class="lead">Mọi lệnh điều hướng trang, chuyển chế độ hay tìm từ khóa đều phản hồi gần như tức thì; khi cần nắm nhanh nội dung, trợ lý AI sẽ cô đọng đúng trang đang đọc và lưu gọn vào khung riêng.</p>
+            <div class="ai-actions">
+              <button type="button" class="button primary" data-go-view="notes">Mở chỗ đọc Ghi chú &amp; Tóm tắt</button>
+              <button type="button" class="button secondary" data-go-view="guide">Tra từ điển lệnh giọng nói</button>
+            </div>
+          </div>
+
+          <div class="ai-demo-card" data-spotlight data-reveal>
+            <div class="ai-scan-sheen" aria-hidden="true"></div>
+            <div class="ai-demo-head">
+              <div class="ai-demo-head-left">
+                <span class="voice-wave demo-wave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></span>
+                <span id="aiDemoBadge" class="bezel-kicker">TÓM TẮT AI · TRANG 5</span>
+              </div>
+              <div class="ai-slide-dots" role="tablist" aria-label="Ví dụ lệnh giọng nói và AI">
+                <button type="button" class="ai-slide-dot is-active" data-ai-slide="0" aria-label="Ví dụ 1: Tóm tắt trang"></button>
+                <button type="button" class="ai-slide-dot" data-ai-slide="1" aria-label="Ví dụ 2: Điều hướng nhanh"></button>
+                <button type="button" class="ai-slide-dot" data-ai-slide="2" aria-label="Ví dụ 3: Ghim ghi chú"></button>
+              </div>
+            </div>
+            <div id="aiDemoSwapWrap" class="ai-demo-swap">
+              <div class="ai-transcript-pill">
+                <span class="ai-transcript-left">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" stroke="currentColor" stroke-width="1.5"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                  <span id="aiDemoTranscript">“Hệ thống tóm tắt trang 5”</span>
+                </span>
+                <span id="aiDemoState" class="matched-tag">Đã nhận lệnh</span>
+              </div>
+              <ul id="aiDemoBullets" class="ai-demo-bullets">
+                <li>Cô đọng 3 ý trọng tâm của trang đang chiếu để trình bày mạch lạc.</li>
+                <li>Tách riêng phần đọc tóm tắt bên cạnh giúp bạn không bị rối mặt giấy chính.</li>
+                <li>Mọi bản tóm tắt và ghi chú được sắp theo từng số trang để ôn lại nhanh.</li>
+              </ul>
+            </div>
+            <div class="ai-demo-footer">
+              <span id="aiDemoFooterStatus">Đã lưu vào Khung Tóm tắt</span>
+              <span class="demo-chip">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 17v5M8 4h8l-1 5 3 3H6l3-3-1-5Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/></svg>
+                Ghim thành ghi chú
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Screen 5: 3-Step Workflow + Quick Access -->
+      <section class="story-screen story-steps" data-story-index="4" data-mood="obsidian">
+        <div class="story-inner">
+          <div class="section-heading" data-reveal>
+            <p class="eyebrow">3 BƯỚC KHỞI ĐỘNG NHANH</p>
+            <h2>Sẵn sàng thuyết trình trong chưa đầy 10 giây</h2>
+          </div>
+
+          <div class="steps" aria-label="Các bước sử dụng" data-reveal>
+            <span id="stepPdf" class="step active"><b>1</b> Mở hoặc kéo-thả PDF</span><span class="step-divider"></span>
+            <span id="stepCamera" class="step"><b>2</b> Bật camera</span><span class="step-divider"></span>
+            <span id="stepHand" class="step"><b>3</b> Làm quen tay 5 giây &amp; Bắt đầu</span>
+          </div>
+
+          <div class="quick-hub-grid" data-reveal>
+            <button type="button" class="quick-hub-card" data-spotlight data-go-view="workspace">
+              <span class="hub-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M14 3v5h5M9 13h6M9 17h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+              </span>
+              <strong>Không gian Đọc PDF</strong>
+              <span>Đọc tài liệu mượt mà, tô sáng trực tiếp, thu gọn camera góc màn hình và thanh công cụ nổi.</span>
+            </button>
+            <button type="button" class="quick-hub-card" data-spotlight data-go-view="library">
+              <span class="hub-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+              </span>
+              <strong>Kho tài liệu cá nhân</strong>
+              <span>Mở lại tệp PDF đã lưu, tự động quay về đúng trang bạn đang đọc dở trên tài khoản.</span>
+            </button>
+            <button type="button" class="quick-hub-card" data-spotlight data-go-view="notes">
+              <span class="hub-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.5"/><path d="M8 9h8M8 13h8M8 17h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+              </span>
+              <strong>Kho ghi chú &amp; Tóm tắt AI</strong>
+              <span>Xem tập trung toàn bộ thẻ ghi chú và bản tóm tắt theo từng trang ở cùng một nơi.</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Screen 6: Final Horizon CTA -->
+      <section class="story-screen story-cta" data-story-index="5" data-mood="obsidian">
+        <div class="horizon-arc" aria-hidden="true"></div>
+        <div class="story-inner cta-center" data-reveal>
+          <p class="eyebrow">SẴN SÀNG TRẢI NGHIỆM</p>
+          <h2>Biến mọi buổi đọc &amp; thuyết trình<br>thành dòng chảy mượt mà</h2>
+          <div class="hero-cta-row centered">
+            <label class="button primary import-button" for="pdfInput"><span>+</span> Chọn file PDF để bắt đầu</label>
+            <button type="button" class="button secondary" data-go-view="library">Mở Kho tài liệu</button>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <!-- ==================== VIEW 2: KHÔNG GIAN ĐỌC PDF (WORKSPACE) ==================== -->
+    <section id="viewWorkspace" class="app-view" data-view-panel="workspace" aria-label="Không gian đọc PDF" hidden>
+      <div id="workspaceGrid" class="workspace">
+        <section class="document-panel panel" aria-label="Tài liệu PDF">
+          <div class="panel-header doc-panel-header">
+            <div class="document-title"><span class="file-badge">PDF</span><span id="fileName">Chưa có tài liệu</span></div>
+            <div class="doc-header-actions">
+              <span id="pdfStatus" class="muted">Chọn một file để bắt đầu</span>
+              <select id="quickDocSelect" class="quick-doc-select" aria-label="Chuyển nhanh tài liệu trong kho" hidden></select>
+              <button id="saveChangesButton" type="button" class="button primary compact" hidden disabled title="Lưu thay đổi (Ctrl+S)">✓ Đã lưu</button>
+              <label id="switchPdfLabel" class="button secondary compact" for="pdfInput">Đổi file PDF</label>
+              <button id="cameraPipButton" type="button" class="button secondary compact-btn" title="Thu nhỏ Camera thành cửa sổ nổi góc màn hình">◳ Camera PiP</button>
+              <button id="inspectorToggleButton" type="button" class="button secondary compact-btn" title="Ẩn/hiện bảng điều khiển bên phải" aria-expanded="true">◨ Bảng bên</button>
+            </div>
+          </div>
+
+          <div id="voiceBar" class="voice-bar" hidden>
+            <span class="voice-wave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></span>
+            <span id="voiceStateBadge" class="voice-state">Đã tắt</span>
+            <span id="voiceTranscript" class="voice-transcript">Giơ Cái &amp; Út hoặc nhấn V để mở mic nói 1 lệnh…</span>
+            <span id="voiceActionStatus" class="voice-action-status"></span>
+            <div class="voice-controls">
+              <button id="voiceSpeakBtn" class="button secondary compact-btn" type="button" title="Mở micro nghe 1 lệnh (Phím V)">🎙 Nói lệnh</button>
+              <button id="voiceRetryBtn" class="button secondary compact-btn" type="button" title="Hủy câu đang nói dở và nghe lại từ đầu (Phím R)" hidden>↺ Nói lại</button>
+              <button id="voiceCancelBtn" class="button secondary compact-btn" type="button" title="Hủy lượt nghe hiện tại (Esc)" hidden>✖ Hủy</button>
+              <button id="voiceStopBtn" class="button secondary compact-btn" type="button" title="Tắt hẳn micro giọng nói">Tắt mic</button>
+            </div>
+          </div>
+
+          <div id="pdfStage" class="pdf-stage">
+            <div id="gestureHud" class="gesture-hud" hidden></div>
+            <div id="dwellOverlay" class="dwell-overlay" hidden>
+              <span id="dwellLabel">Đang giữ cử chỉ…</span>
+              <div class="dwell-track"><div id="dwellFill" class="dwell-fill"></div></div>
+            </div>
+            <div id="calibrationBanner" class="calibration-banner" hidden>
+              <div class="cal-head">
+                <strong id="calibrationTitle">Hiệu chỉnh bàn tay 5 giây</strong>
+                <div class="cal-actions">
+                  <button id="calibrationReset" class="button secondary compact-btn" type="button">Mặc định</button>
+                  <button id="calibrationCancel" class="button secondary compact-btn" type="button">Đóng</button>
+                </div>
+              </div>
+              <p id="calibrationPrompt">Đưa bàn tay vào giữa khung hình…</p>
+              <div class="cal-track"><div id="calibrationFill" class="cal-fill"></div></div>
+            </div>
+            <div id="pdfEmpty" class="empty-state">
+              <svg width="70" height="78" viewBox="0 0 70 78" fill="none" aria-hidden="true"><path d="M15 3h26l17 18v53H15a8 8 0 0 1-8-8V11a8 8 0 0 1 8-8Z" fill="rgba(255,255,255,0.06)" stroke="rgba(255,255,255,0.28)" stroke-width="2"/><path d="M40 3v19h18M20 38h25M20 48h25M20 58h16" stroke="#FF6363" stroke-width="2.2" stroke-linecap="round"/></svg>
+              <h2>Kéo-thả hoặc chọn PDF của bạn</h2>
+              <p>Hỗ trợ cuộn liên tục mượt mà giữa mọi trang, tô Highlight nắn dòng &amp; tóm tắt AI.</p>
+              <div class="empty-actions">
+                <label class="button primary" for="pdfInput">Chọn file PDF</label>
+                <button type="button" class="button secondary" data-go-view="library">Mở từ Kho tài liệu</button>
+              </div>
+              <small>Tối đa 50 MB · Xử lý ngay trong trình duyệt · Nhấn <kbd class="keycap">Ctrl K</kbd> để tìm lệnh</small>
+            </div>
+            <div id="canvasHost" hidden></div>
+          </div>
+
+          <!-- Collapsible Floating Bottom Dock & Toggle Pill -->
+          <div id="workspaceDockPanel" class="workspace-dock-panel">
+            <div id="noteTools" class="note-tools" hidden>
+              <div class="note-actions" aria-label="Công cụ ghi chú">
+                <button id="noteHighlight" class="button secondary" aria-pressed="true">Highlight vàng</button>
+                <button id="notePen" class="button secondary" aria-pressed="false">Bút</button>
+                <button id="noteEraser" class="button secondary" aria-pressed="false" title="Di con trỏ để xem trước rồi chạm để tẩy">Tẩy nét</button>
+                <label>Màu <input id="noteColor" type="color" value="#ffe600" aria-label="Màu đánh dấu"></label>
+                <label>Nét
+                  <select id="noteWidth" aria-label="Độ dày nét">
+                    <option value="1">Mảnh (1)</option>
+                    <option value="2">Vừa (2)</option>
+                    <option value="4">Đậm (4)</option>
+                    <option value="6">Rất đậm (6)</option>
+                    <option value="12">Highlight vừa (12)</option>
+                    <option value="16" selected>Highlight chuẩn (16)</option>
+                    <option value="22">Highlight lớn (22)</option>
+                  </select>
+                </label>
+                <button id="noteUndo" class="button secondary" disabled title="Ctrl+Z">Hoàn tác</button>
+                <button id="noteSaveButton" type="button" class="button secondary" disabled title="Lưu thay đổi (Ctrl+S)">Đã lưu</button>
+                <button id="noteExport" class="button primary" disabled>Tải PDF có ghi chú</button>
+                <button type="button" class="button secondary compact-btn" data-go-view="notes" title="Mở chỗ đọc tất cả Ghi chú & Tóm tắt">Đọc Ghi chú</button>
+              </div>
+              <div id="noteListBar" class="note-list-bar" hidden></div>
+              <p id="noteStatus" role="status">Bật camera, đưa ngón trỏ vào khung để ngắm dòng. Chụm ngón cái &amp; trỏ để tô Highlight vàng, giơ ngón cái 0.6s để quay lại Đọc.</p>
+              <small id="noteStorageHint">Highlight giữ rõ chữ · Tự nắn thẳng theo dòng văn bản · Bấm Lưu thay đổi (Ctrl+S) để đồng bộ tài khoản.</small>
+            </div>
+
+            <div class="viewer-toolbar" aria-label="Cách hiển thị PDF">
+              <div class="mode-toggle" aria-label="Chế độ tương tác">
+                <button id="readModeButton" class="button secondary" aria-pressed="true" disabled>Đọc</button>
+                <button id="noteModeButton" class="button secondary" aria-pressed="false" disabled>Highlight</button>
+              </div>
+              <button id="lockToggleButton" class="button secondary compact-btn" aria-pressed="false" disabled title="Giữ nắm đấm 0.7s để khóa/mở không chạm">Khóa tay</button>
+              <button id="calibrateButton" class="button secondary compact-btn" disabled title="Đo tỷ lệ tay trong 5 giây">Hiệu chỉnh 5s</button>
+              <button id="voiceButton" class="button secondary compact-btn" aria-pressed="false" title="Mở micro chờ 1 lệnh — nói qua cử chỉ gọi (0.5s), phím V hoặc bấm trực tiếp">Giọng nói</button>
+              <select id="voiceProvider" class="compact-select" aria-label="Công cụ giọng nói">
+                <option value="auto">Tự động (Nhanh)</option>
+                <option value="deepgram">Deepgram Nova-2 (Siêu nhanh)</option>
+                <option value="browser">Trình duyệt (Lệnh nhanh)</option>
+                <option value="groq">Giọng nói trực tuyến</option>
+                <option value="gemini">Giọng nói AI (dự phòng)</option>
+              </select>
+              <label class="wake-toggle" title="Bắt buộc câu lệnh bắt đầu bằng từ khóa 'Hệ thống' để tránh nhận nhầm khi giảng bài"><input id="voiceWakeToggle" type="checkbox" checked> Từ "Hệ thống"</label>
+              <button id="summaryToggleButton" class="button secondary compact-btn" aria-pressed="false" disabled title="Hiện/ẩn khung Tóm tắt độc lập">Tóm tắt (0)</button>
+              <span id="adaptiveGainBadge" class="gain-badge" title="Hệ số tốc độ tự thích ứng theo hành vi cuộn">Gain x1.00</span>
+              <label for="viewMode">Hiển thị</label>
+              <select id="viewMode" disabled>
+                <option value="auto">Tự động</option><option value="page">Vừa toàn bộ trang</option>
+                <option value="width">Vừa chiều rộng</option><option value="custom">Thu/phóng tùy chỉnh</option>
+              </select>
+              <span class="zoom-group">
+                <button id="zoomOut" class="icon-button" aria-label="Thu nhỏ" disabled>−</button>
+                <output id="zoomLevel" aria-live="polite">—</output>
+                <button id="zoomIn" class="icon-button" aria-label="Phóng to" disabled>+</button>
+              </span>
+              <button id="presentationButton" class="button primary" disabled>Trình chiếu</button>
+            </div>
+
+            <p id="viewHint" class="view-hint" aria-live="polite">Mở PDF để bắt đầu cuộn liên tục.</p>
+
+            <div class="document-footer">
+              <span class="muted" id="documentHint">Cuộn liên tục · Dùng phím ← → hoặc cử chỉ để chuyển nhanh trang</span>
+              <nav aria-label="Chuyển trang">
+                <button id="previousPage" class="icon-button" title="Trang trước" aria-label="Trang trước" disabled>←</button>
+                <span id="pageCounter">— / —</span>
+                <button id="nextPage" class="icon-button" title="Trang tiếp" aria-label="Trang tiếp" disabled>→</button>
+              </nav>
+            </div>
+          </div>
+
+          <button id="dockToggleButton" type="button" class="dock-toggle-pill" aria-expanded="false" aria-controls="workspaceDockPanel" title="Ẩn/hiện thanh công cụ đọc PDF">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M4 7h16M7 12h10M10 17h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
+            <span id="dockToggleLabel">Thanh công cụ</span>
+            <span id="dockMiniPage" class="dock-mini-page"></span>
+          </button>
+        </section>
+
+        <aside id="cameraColumn" class="camera-column">
+          <div class="inspector-tabs" role="tablist" aria-label="Bảng điều khiển cột phải">
+            <button id="inspectorTabCamera" type="button" class="inspector-tab is-active" data-inspector-tab="camera" role="tab" aria-selected="true">Camera</button>
+            <button id="inspectorTabPrefs" type="button" class="inspector-tab" data-inspector-tab="prefs" role="tab" aria-selected="false">Cài đặt</button>
+            <button id="inspectorTabStudy" type="button" class="inspector-tab" data-inspector-tab="study" role="tab" aria-selected="false">Đánh giá</button>
+          </div>
+
+          <div id="studyMiniBar" class="study-mini-bar" hidden aria-live="polite">
+            <div class="study-mini-top">
+              <span class="study-mini-status"><span class="study-dot-pulse" aria-hidden="true"></span><strong id="studyMiniLabel">P01 · 00:00</strong></span>
+              <span id="studyMiniErrBadge" class="badge">0 lỗi</span>
+            </div>
+            <div id="studyMiniTaskName" class="study-mini-task">Sẵn sàng bắt đầu tác vụ</div>
+            <div class="study-mini-actions">
+              <button id="studyMiniTaskBtn" type="button" class="button secondary compact-btn" title="Bắt đầu hoặc Hoàn thành tác vụ (Alt+T)">▶ Bắt đầu</button>
+              <button id="studyMiniFailBtn" type="button" class="button secondary compact-btn" title="Đánh dấu tác vụ Không đạt / Bỏ qua (Alt+X)" disabled>✗</button>
+              <button id="studyMiniErrBtn" type="button" class="button danger-outline compact-btn" title="Ghi nhận 1 lỗi quan sát (Alt+E)">+ Lỗi</button>
+              <button id="studyMiniFinishBtn" type="button" class="button primary compact-btn" title="Dừng đồng hồ & mở khảo sát SUS">Chốt &amp; SUS</button>
+            </div>
+          </div>
+
+          <section id="cameraInspectorPanel" class="panel camera-panel" aria-label="Nhận diện bàn tay">
+            <div class="panel-header">
+              <h2>Camera &amp; bàn tay</h2>
+              <div class="camera-head-actions">
+                <span id="cameraBadge" class="badge">Đã tắt</span>
+                <button id="pipExpandButton" type="button" class="icon-button pip-exit-btn" title="Đưa Camera về cột phải" aria-label="Thu hồi Camera PiP">⤢</button>
+              </div>
+            </div>
+            <div class="camera-stage"><img id="cameraPreview" alt="Camera soi gương với khung xương bàn tay" hidden><div id="cameraEmpty" class="camera-empty"><svg width="46" height="38" viewBox="0 0 46 38" fill="none" aria-hidden="true"><rect x="2" y="8" width="42" height="27" rx="7" stroke="currentColor" stroke-width="2"/><circle cx="23" cy="22" r="8" stroke="currentColor" stroke-width="2"/><path d="m12 8 4-5h14l4 5" stroke="currentColor" stroke-width="2"/></svg><p id="cameraPlaceholder">Mở PDF để bật camera</p></div></div>
+            <div class="camera-controls">
+              <div class="camera-select-row"><label for="cameraIndex">Thiết bị</label><select id="cameraIndex"><option value="0">Camera 0 · mặc định</option><option value="1">Camera 1</option><option value="2">Camera 2</option><option value="3">Camera 3</option><option value="4">Camera 4</option></select></div>
+              <div class="camera-select-row"><label for="cameraHandSelect">Tay điều khiển</label><select id="cameraHandSelect" aria-label="Chọn 1 tay điều khiển"><option value="right">Tay phải (Chỉ nhận tay phải)</option><option value="left">Tay trái (Chỉ nhận tay trái)</option></select></div>
+              <button id="cameraButton" class="button primary full-width" disabled>Bật camera</button>
+              <p id="cameraMessage" class="camera-message" aria-live="polite">Chọn PDF trước khi bắt đầu nhận diện.</p>
+            </div>
+            <div class="metrics"><div><strong id="handCount">—</strong><span>Bàn tay</span></div><div><strong id="cameraFps">—</strong><span>FPS xử lý</span></div><div><strong id="processingTime">—</strong><span>ms / frame</span></div></div>
+            <div id="handDetails" class="hand-details" aria-live="polite"></div>
+          </section>
+
+          <section id="preferencesPanel" class="panel side-card inspector-hidden" aria-label="Cấu hình cử chỉ hướng người dùng">
+            <div class="panel-header compact-header">
+              <h2>Cài đặt tương tác</h2>
+              <span id="prefStatus" class="badge">Mặc định</span>
+            </div>
+            <form id="preferencesForm" class="pref-form">
+              <div class="pref-section-label">Chế độ sử dụng nhanh</div>
+              <div id="prefPresets" class="pref-presets" role="group" aria-label="Chọn cấu hình theo bối cảnh">
+                <button type="button" class="pref-preset-btn" data-pref-preset="near_desk">Ngồi gần</button>
+                <button type="button" class="pref-preset-btn is-active" data-pref-preset="balanced">Cân bằng</button>
+                <button type="button" class="pref-preset-btn" data-pref-preset="far_stage">Đứng xa</button>
+                <button type="button" class="pref-preset-btn" data-pref-preset="steady_hand">Chống rung</button>
+              </div>
+              <p id="prefPresetDesc" class="pref-preset-desc">Phù hợp đa số buổi đọc tài liệu và thuyết trình thông thường.</p>
+
+              <label class="pref-row">
+                <span>Tay điều khiển</span>
+                <select id="prefHandedness">
+                  <option value="right">Tay phải (Chỉ nhận tay phải)</option>
+                  <option value="left">Tay trái (Chỉ nhận tay trái)</option>
+                </select>
+              </label>
+
+              <label class="pref-toggle-row">
+                <input id="prefSoundEnabled" type="checkbox" checked>
+                <span>Âm thanh phản hồi khi đổi chế độ</span>
+              </label>
+
+              <details id="prefAdvancedDetails" class="pref-advanced">
+                <summary>Tinh chỉnh thông số nâng cao</summary>
+                <div class="pref-advanced-body">
+                  <label class="pref-slider">
+                    <span class="pref-label"><span>Độ nhạy cuộn</span><output id="prefScrollGainValue">3000</output></span>
+                    <input id="prefScrollGain" type="range" min="500" max="8000" step="100" value="3000">
+                  </label>
+                  <label class="pref-slider">
+                    <span class="pref-label"><span>Ngưỡng chống rung cuộn</span><output id="prefScrollDeadzoneValue">0.0012</output></span>
+                    <input id="prefScrollDeadzone" type="range" min="0.0002" max="0.01" step="0.0002" value="0.0012">
+                  </label>
+                  <label class="pref-slider">
+                    <span class="pref-label"><span>Biên độ quẹt chuyển trang</span><output id="prefSwipeMinDxValue">0.90</output></span>
+                    <input id="prefSwipeMinDx" type="range" min="0.40" max="1.80" step="0.05" value="0.90">
+                  </label>
+                  <label class="pref-slider">
+                    <span class="pref-label"><span>Độ nhạy chụm ngón Highlight</span><output id="prefPinchOnValue">0.28</output></span>
+                    <input id="prefPinchOn" type="range" min="0.12" max="0.40" step="0.01" value="0.28">
+                  </label>
+                </div>
+              </details>
+
+              <div class="pref-actions">
+                <button id="prefSaveButton" type="submit" class="button primary compact">Áp dụng</button>
+                <button id="prefResetButton" type="button" class="button secondary compact">Mặc định</button>
+              </div>
+              <p id="prefHint" class="side-hint">Khách có thể áp dụng ngay trong phiên; đăng nhập để lưu lâu dài theo tài khoản.</p>
+            </form>
+          </section>
+
+          <section id="studyPanel" class="panel side-card inspector-hidden" aria-label="Ghi phiên đánh giá thực nghiệm">
+            <div class="panel-header compact-header">
+              <h2>Ghi đánh giá (5–10 người)</h2>
+              <span id="studyBadge" class="badge">Chưa ghi</span>
+            </div>
+            <div class="study-body">
+              <form id="studyStartForm" class="study-form">
+                <label class="pref-row">
+                  <span>Người thử</span>
+                  <input id="studyParticipantId" type="text" class="study-input" placeholder="vd: P01" maxlength="64" required>
+                </label>
+                <label class="pref-row">
+                  <span>Điều kiện</span>
+                  <select id="studyCondition">
+                    <option value="gesture_calibrated">Cử chỉ + Hiệu chỉnh 5s</option>
+                    <option value="gesture_default">Cử chỉ mặc định</option>
+                    <option value="mouse_baseline">Chuột / Phím (Baseline)</option>
+                  </select>
+                </label>
+                <label class="study-consent-row">
+                  <input id="studyConsentCheck" type="checkbox" required>
+                  <span>Người thử đồng ý tham gia ẩn danh (chỉ xử lý cục bộ, không lưu ảnh/video camera).</span>
+                </label>
+                <button id="studyStartButton" type="submit" class="button primary compact full-width">Bắt đầu ghi phiên</button>
+              </form>
+
+              <div id="studyActiveBox" class="study-active-box" hidden>
+                <div class="study-stats">
+                  <div><strong id="studyElapsed">00:00</strong><span>Thời gian</span></div>
+                  <div><strong id="studyEventCount">0</strong><span>Sự kiện</span></div>
+                  <div><strong id="studyErrorCount">0</strong><span>Lỗi</span></div>
+                </div>
+                <label class="study-field">
+                  <span>Tác vụ đang đo</span>
+                  <select id="studyTaskSelect"></select>
+                </label>
+                <div class="study-task-actions">
+                  <button id="studyTaskToggleButton" type="button" class="button secondary compact">▶ Bắt đầu tác vụ</button>
+                  <button id="studyTaskFailButton" type="button" class="button secondary compact" title="Đánh dấu tác vụ không đạt / bỏ qua (Alt+X)" disabled>✗ Không đạt</button>
+                </div>
+                <button id="studyLogErrorButton" type="button" class="button danger-outline compact full-width">+ Ghi lỗi quan sát (Alt+E)</button>
+                <p class="side-hint study-shortcut-hint">Phím tắt tại tab Camera: <kbd class="keycap">Alt T</kbd> bắt đầu/xong · <kbd class="keycap">Alt X</kbd> không đạt · <kbd class="keycap">Alt E</kbd> ghi lỗi.</p>
+                <button id="studyStopButton" type="button" class="button primary compact full-width">Kết thúc → Khảo sát SUS</button>
+              </div>
+
+              <div class="study-history-head">
+                <span>Phiên đã lưu</span>
+                <button id="studyExportSummaryButton" type="button" class="button secondary compact-btn">Xuất CSV tổng hợp</button>
+              </div>
+              <div id="studySessionsList" class="study-sessions-list">
+                <p class="side-hint">Chưa có phiên đánh giá nào. Bấm Bắt đầu để đo thời gian, độ trễ, FPS và xuất CSV.</p>
+              </div>
+            </div>
+          </section>
+
+          <p class="local-note">Xử lý trực tiếp trên máy: nhận diện bám tay chính, cuộn mượt ổn định và tự thích ứng tốc độ đọc.</p>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: KHO TÀI LIỆU (LIBRARY) ==================== -->
+    <section id="viewLibrary" class="app-view" data-view-panel="library" aria-label="Kho tài liệu cá nhân" hidden>
+      <div class="view-container">
+        <div class="view-hero-bar">
+          <div>
+            <p class="eyebrow">KHO LƯU TRỮ CÁ NHÂN</p>
+            <h1>Kho tài liệu cá nhân</h1>
+            <p class="lead">Tất cả file PDF đã import và tiến độ trang đọc được đồng bộ an toàn theo tài khoản của bạn.</p>
+          </div>
+          <div class="view-hero-actions">
+            <label class="button primary import-button" for="pdfInput"><span>+</span> Tải PDF lên kho</label>
+            <button id="saveCurrentDocButton" type="button" class="button secondary compact" hidden>Lưu PDF đang mở vào kho</button>
+          </div>
+        </div>
+
+        <section id="documentsPanel" class="panel library-panel" aria-label="Kho tài liệu cá nhân">
+          <div class="panel-header compact-header library-toolbar">
+            <div class="library-title-row">
+              <h2>Tài liệu đã lưu</h2>
+              <span id="noteSyncBadge" class="badge">Khách</span>
+            </div>
+            <div class="library-filters">
+              <input id="librarySearchInput" type="search" class="search-input" placeholder="Tìm tên tài liệu…" aria-label="Tìm tên tài liệu">
+              <button id="libraryFilterAll" type="button" class="button secondary compact-btn is-active" data-lib-filter="all">Tất cả</button>
+              <button id="libraryFilterNotes" type="button" class="button secondary compact-btn" data-lib-filter="notes">Có ghi chú</button>
+            </div>
+          </div>
+          <div class="docs-body">
+            <div id="libraryDropzone" class="dropzone-area" tabindex="0">
+              <span class="dropzone-label">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 16V4m0 0-4 4m4-4 4 4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                Kéo-thả file PDF vào đây để mở và tự động lưu vào kho tài liệu
+              </span>
+              <label class="button secondary compact-btn" for="pdfInput">Chọn file từ máy</label>
+            </div>
+            <div id="savedDocumentsList" class="docs-list">
+              <p class="side-hint">Đăng nhập để tự động lưu các file PDF đã import vào kho tài liệu theo tài khoản.</p>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 4: CHỖ ĐỌC NOTE & TÓM TẮT (NOTES HUB) ==================== -->
+    <section id="viewNotes" class="app-view" data-view-panel="notes" aria-label="Không gian đọc Ghi chú và Tóm tắt" hidden>
+      <div class="view-container">
+        <div class="view-hero-bar">
+          <div>
+            <p class="eyebrow">GHI CHÚ &amp; TÓM TẮT</p>
+            <h1>Ghi chú &amp; Tóm tắt tài liệu</h1>
+            <p class="lead">Đọc lại toàn bộ ghi chú, phần tô sáng từng trang và các bản tóm tắt AI tập trung ở một nơi rộng rãi — bấm là nhảy tới đúng trang.</p>
+          </div>
+          <div class="view-hero-actions">
+            <button id="notesHubSaveBtn" type="button" class="button secondary compact" hidden disabled title="Lưu thay đổi (Ctrl+S)">✓ Đã lưu</button>
+            <button id="notesHubSummarizeBtn" type="button" class="button secondary compact">+ Tóm tắt trang đang đọc</button>
+            <button id="notesHubExportBtn" type="button" class="button primary compact">Tải PDF có ghi chú</button>
+          </div>
+        </div>
+
+        <div class="notes-hub-grid">
+          <aside class="panel notes-hub-sidebar" aria-label="Chọn tài liệu xem ghi chú">
+            <div class="panel-header compact-header">
+              <h2>Tài liệu</h2>
+            </div>
+            <div id="notesHubDocList" class="notes-hub-doc-list"></div>
+          </aside>
+
+          <section class="panel notes-hub-main" aria-label="Nội dung ghi chú và tóm tắt">
+            <div class="panel-header compact-header notes-hub-toolbar">
+              <div class="notes-hub-tabs" role="tablist">
+                <button id="notesHubTabNotes" type="button" class="button secondary compact-btn is-active" data-notes-tab="notes" role="tab" aria-selected="true">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.5"/><path d="M8 9h8M8 13h6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                  Ghi chú từng trang
+                </button>
+                <button id="notesHubTabSummaries" type="button" class="button secondary compact-btn" data-notes-tab="summaries" role="tab" aria-selected="false">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v4M12 17v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M3 12h4M17 12h4M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                  Tóm tắt AI
+                </button>
+              </div>
+              <input id="notesHubSearch" type="search" class="search-input" placeholder="Tìm trong ghi chú & tóm tắt…" aria-label="Tìm trong ghi chú">
+            </div>
+
+            <form id="notesHubQuickForm" class="notes-quick-form">
+              <input id="notesHubQuickPage" type="number" min="1" value="1" class="quick-page-input" aria-label="Số trang gắn ghi chú" title="Trang muốn ghim ghi chú">
+              <input id="notesHubQuickInput" type="text" maxlength="240" class="quick-note-input" placeholder="Ghim nhanh một thẻ ghi chú mới cho trang đang đọc…" aria-label="Nội dung thẻ ghi chú mới">
+              <button id="notesHubQuickSubmitBtn" type="submit" class="button primary compact-btn">+ Ghim Note</button>
+            </form>
+
+            <div id="notesHubContent" class="notes-hub-content"></div>
+            <div id="notesHubSummaryContent" class="notes-hub-content" hidden></div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 5: HƯỚNG DẪN SỬ DỤNG (GUIDE) ==================== -->
+    <section id="viewGuide" class="app-view" data-view-panel="guide" aria-label="Hướng dẫn sử dụng Gesture Slide" hidden>
+      <div class="view-container">
+        <div class="view-hero-bar">
+          <div>
+            <p class="eyebrow">HƯỚNG DẪN SỬ DỤNG</p>
+            <h1>Hướng dẫn sử dụng thông minh</h1>
+            <p class="lead">Tất cả cử chỉ tay, cú pháp giọng nói &quot;Hệ thống&quot; và phím tắt bàn phím để bạn làm chủ bài thuyết trình.</p>
+          </div>
+          <div class="view-hero-actions">
+            <button id="guideStartTourBtn" type="button" class="button secondary">Hướng dẫn từng bước</button>
+            <button type="button" class="button primary" data-go-view="workspace">Thử ngay trong Đọc PDF</button>
+          </div>
+        </div>
+
+        <section id="guideCoreGrid" class="guide-core-grid" aria-label="4 cơ chế cốt lõi và cấu trúc lệnh">
+          <article class="panel guide-core-card" data-spotlight>
+            <div class="guide-card-top">
+              <span class="guide-gesture-kicker">01 · LƯỚT &amp; CHUYỂN SLIDE</span>
+              <span class="guide-card-svg" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M10 13V4M14 13V4M7 13v3a5 5 0 0 0 10 0v-2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+              </span>
+            </div>
+            <h3>Khép sát 2 ngón Trỏ &amp; Giữa để lướt</h3>
+            <p class="guide-core-lead">Chỉ dùng duy nhất <b>1 bàn tay thuận</b> bạn đã chọn (Tay trái/Tay phải có thể đổi ngay trên thanh trên cùng hoặc cột Camera).</p>
+            <ol class="guide-core-steps">
+              <li><b>Khép sát Trỏ + Giữa:</b> Đặt 2 ngón chạm sát vào nhau (gập Nhẫn &amp; Út) rồi đẩy lên/kéo xuống để cuộn PDF có gia tốc. Nếu giơ 2 ngón tách hình chữ V sẽ không cuộn nhầm.</li>
+              <li><b>Dừng lại tức thì:</b> Tách nhẹ 2 ngón hoặc xòe cả bàn tay để ngắt cuộn ngay tại đoạn muốn đọc.</li>
+              <li><b>Slide thuyết trình ngang:</b> Tự vừa khít đúng 1 trang; xòe bàn tay quẹt ngang <b>Trái / Phải</b> để nhảy dứt khoát từng slide.</li>
+            </ol>
+          </article>
+
+          <article class="panel guide-core-card" data-spotlight>
+            <div class="guide-card-top">
+              <span class="guide-gesture-kicker">02 · KHÓA &amp; MỞ KHÓA AN TOÀN</span>
+              <span class="guide-card-svg" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="5" y="11" width="14" height="9" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+              </span>
+            </div>
+            <h3>Dựng thẳng tay 85°–95° &amp; nắm chặt 0.7s</h3>
+            <p class="guide-core-lead">Ngăn chạm nhầm khi đang giảng bài hoặc buông tay khỏi khung hình — hoàn toàn tách biệt với tư thế tay nghiêng khi lướt.</p>
+            <ol class="guide-core-steps">
+              <li><b>Điều kiện thực hiện:</b> Đang ở chế độ <b>Đọc</b> (chế độ Highlight không nhận lệnh Khóa).</li>
+              <li><b>Tư thế chuẩn:</b> Dựng cẳng tay thẳng đứng góc <b>85°–95°</b> so với phương ngang rồi nắm chặt 5 ngón <b>0.7 giây</b> cho đến khi thanh tiến độ đầy 100%. Tay nghiêng ~45° lúc cuộn sẽ không bao giờ bị khóa nhầm.</li>
+              <li><b>Mở khóa &amp; Nhịp xòe tay:</b> Xòe mở bàn tay một nhịp rồi dựng thẳng &amp; nắm lại <b>0.7s</b> để mở khóa, hoặc nói <i>&quot;Hệ thống khóa tay / mở khóa&quot;</i>.</li>
+            </ol>
+          </article>
+
+          <article class="panel guide-core-card" data-spotlight>
+            <div class="guide-card-top">
+              <span class="guide-gesture-kicker">03 · HIGHLIGHT &amp; GHI CHÚ</span>
+              <span class="guide-card-svg" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+              </span>
+            </div>
+            <h3>Chụm ngón Cái &amp; Trỏ tô thẳng dòng</h3>
+            <p class="guide-core-lead">Vẽ Highlight vàng rõ chữ hoặc bút tự do trực tiếp trên từng trang, không làm hỏng file PDF gốc.</p>
+            <ol class="guide-core-steps">
+              <li><b>Vào/Thoát Highlight:</b> Giơ ngón Cái dựng đứng giữ <b>0.6 giây</b> để đổi <b>Đọc ↔ Highlight</b> (xòe bàn tay 1 nhịp trước khi đổi tiếp).</li>
+              <li><b>Ngắm dòng:</b> Đưa 1 ngón Trỏ di chuyển con trỏ đến đầu đoạn văn bản cần đánh dấu.</li>
+              <li><b>Tô &amp; Nhấc bút:</b> Chụm nhẹ ngón Cái + Trỏ để tô vàng (hệ thống tự nắn thẳng hàng), tách nhẹ 2 ngón để kết thúc nét vẽ.</li>
+              <li><b>Lưu &amp; Xuất PDF:</b> Bấm <b>Lưu thay đổi</b> (hoặc nói <i>&quot;Hệ thống lưu thay đổi / tải PDF&quot;</i>).</li>
+            </ol>
+          </article>
+
+          <article class="panel guide-core-card" data-spotlight>
+            <div class="guide-card-top">
+              <span class="guide-gesture-kicker">04 · CẤU TRÚC GIỌNG NÓI</span>
+              <span class="guide-card-svg" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="9" y="3" width="6" height="11" rx="3" stroke="currentColor" stroke-width="1.5"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+              </span>
+            </div>
+            <h3>Cấu trúc chuẩn: <code>Hệ thống + [Hành động]</code></h3>
+            <p class="guide-core-lead">Mở mic 1 lệnh bằng cử chỉ <b>giơ Cái &amp; Út (0.5s)</b>, phím <b>V</b>, hoặc nút <b>Giọng nói</b> — phụ đề cỡ lớn và âm báo sẽ phản hồi rõ từ xa.</p>
+            <div class="guide-voice-grammar">
+              <div class="guide-grammar-formula"><code>Hệ thống</code> + <span>[Hành động cốt lõi]</span></div>
+              <ul class="guide-grammar-list">
+                <li><b>Điều hướng:</b> <i>&quot;Hệ thống trang tiếp theo / trang trước / sang trang 12 / tìm &lt;từ&gt;&quot;</i></li>
+                <li><b>Highlight &amp; Bút:</b> <i>&quot;Hệ thống highlight / chế độ đọc / bút vàng / tẩy nét / màu đỏ / hoàn tác&quot;</i></li>
+                <li><b>Ghi chú &amp; Tóm tắt AI:</b> <i>&quot;Hệ thống ghi chú: &lt;nội dung&gt; / xóa ghi chú số 1 / tóm tắt trang này&quot;</i></li>
+                <li><b>Trình chiếu &amp; Cài đặt:</b> <i>&quot;Hệ thống trình chiếu / thoát trình chiếu / chọn tay trái / tắt tiếng&quot;</i></li>
+                <li><b>Khóa tay &amp; Sửa câu nói:</b> <i>&quot;Hệ thống khóa tay / mở khóa&quot;</i> · Nói sai → <b>&quot;nói lại từ đầu&quot;</b> (<code>R</code>) · Hủy → <b>&quot;hủy lệnh&quot;</b> (<code>Esc</code>).</li>
+              </ul>
+            </div>
+          </article>
+        </section>
+
+        <div class="guide-gesture-grid">
+          <article class="bento-card" data-spotlight>
+            <div class="guide-card-top">
+              <span class="guide-gesture-kicker">CHẾ ĐỘ ĐỌC · KHÉP SÁT</span>
+              <span class="guide-card-svg" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M10 13V4M14 13V4M7 13v3a5 5 0 0 0 10 0v-2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+              </span>
+            </div>
+            <h3>Hai ngón Trỏ &amp; Giữa khép sát</h3>
+            <p>Khép sát 2 ngón chạm vào nhau rồi đẩy lên/kéo xuống để cuộn PDF; tách rộng 2 ngón để dừng ngay tại đoạn muốn đọc.</p>
+          </article>
+          <article class="bento-card" data-spotlight>
+            <div class="guide-card-top">
+              <span class="guide-gesture-kicker">CHẾ ĐỘ GHI CHÚ · THẲNG HÀNG</span>
+              <span class="guide-card-svg" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="9" r="3" stroke="currentColor" stroke-width="1.5"/><path d="M7 14a5 5 0 0 0 10 0" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+              </span>
+            </div>
+            <h3>Chụm ngón Cái &amp; Trỏ</h3>
+            <p>Ngắm bằng đầu ngón trỏ rồi chụm lại để tô Highlight vàng tự bám theo dòng chữ; tách nhẹ hai ngón để nhấc bút.</p>
+          </article>
+          <article class="bento-card" data-spotlight>
+            <div class="guide-card-top">
+              <span class="guide-gesture-kicker">GIỮ 0.6 GIÂY</span>
+              <span class="guide-card-svg" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M14 9V5a2 2 0 0 0-2-2l-3 7v9h8a2 2 0 0 0 2-1.7l1-6A2 2 0 0 0 18 9h-4Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M5 10h4v9H5v-9Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+              </span>
+            </div>
+            <h3>Giơ ngón Cái dựng đứng</h3>
+            <p>Đổi qua lại trực tiếp giữa <b>Đọc</b> và <b>Highlight</b> mà không cần chạm chuột. Xòe bàn tay một nhịp trước khi ra lệnh tiếp.</p>
+          </article>
+          <article class="bento-card" data-spotlight>
+            <div class="guide-card-top">
+              <span class="guide-gesture-kicker">GIỮ 0.7 GIÂY</span>
+              <span class="guide-card-svg" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="5" y="11" width="14" height="9" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+              </span>
+            </div>
+            <h3>Nắm đấm kín dựng thẳng (85°–95°)</h3>
+            <p>Dựng thẳng tay khoảng 85°–95° so với phương ngang và nắm kín 0.7s để khóa/mở khóa — tránh khóa nhầm khi tay nghiêng 45° lúc đang cuộn PDF.</p>
+          </article>
+          <article class="bento-card" data-spotlight>
+            <div class="guide-card-top">
+              <span class="guide-gesture-kicker">GIỮ 0.5 GIÂY</span>
+              <span class="guide-card-svg" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><rect x="9" y="3" width="6" height="11" rx="3" stroke="currentColor" stroke-width="1.5"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+              </span>
+            </div>
+            <h3>Giơ ngón Cái &amp; Út</h3>
+            <p>Xác nhận mở micro nghe 1 lệnh duy nhất, hoặc hủy câu nói dở để nói lại từ đầu.</p>
+          </article>
+          <article class="bento-card" data-spotlight>
+            <div class="guide-card-top">
+              <span class="guide-gesture-kicker">QUẸT TRÁI / PHẢI</span>
+              <span class="guide-card-svg" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M5 12h14M14 7l5 5-5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </span>
+            </div>
+            <h3>Xòe cả bàn tay quẹt ngang</h3>
+            <p>Chuyển nhanh sang trang kế tiếp hoặc trang trước trong chế độ Đọc.</p>
+          </article>
+        </div>
+
+        <section class="panel guide-voice-panel">
+          <div class="panel-header compact-header">
+            <div>
+              <h2>Từ điển lệnh giọng nói &quot;Hệ thống&quot;</h2>
+            </div>
+            <div class="guide-voice-filters">
+              <input id="guideVoiceSearch" type="search" class="search-input" placeholder="Lọc lệnh giọng nói (vd: trang, xóa, tóm tắt)…" aria-label="Tìm lệnh giọng nói">
+              <button type="button" class="button secondary compact-btn is-active" data-voice-cat="all">Tất cả</button>
+              <button type="button" class="button secondary compact-btn" data-voice-cat="nav">Điều hướng</button>
+              <button type="button" class="button secondary compact-btn" data-voice-cat="note">Ghi chú &amp; Tô sáng</button>
+              <button type="button" class="button secondary compact-btn" data-voice-cat="summary">Tóm tắt AI</button>
+              <button type="button" class="button secondary compact-btn" data-voice-cat="voice">Kiểm soát mic</button>
+              <button type="button" class="button secondary compact-btn" data-voice-cat="tools">Công cụ &amp; Hiển thị</button>
+            </div>
+          </div>
+          <div id="guideVoiceList" class="guide-voice-grid"></div>
+        </section>
+
+        <section class="panel guide-keys-panel">
+          <div class="panel-header compact-header">
+            <h2>Phím tắt nhanh</h2>
+          </div>
+          <div class="guide-keys-grid">
+            <div class="key-row"><kbd class="keycap">Ctrl K</kbd><span>Mở bảng tìm kiếm lệnh nhanh mọi lúc</span></div>
+            <div class="key-row"><kbd class="keycap">V</kbd><span>Bấm-để-nói hoặc mở mic nghe 1 lệnh giọng nói</span></div>
+            <div class="key-row"><kbd class="keycap">R</kbd><span>Nói lại từ đầu khi micro đang thu</span></div>
+            <div class="key-row"><kbd class="keycap">Esc</kbd><span>Hủy lượt nói / Về chế độ Đọc / Thoát trình chiếu</span></div>
+            <div class="key-row"><kbd class="keycap">←</kbd> <kbd class="keycap">→</kbd><span>Chuyển sang trang trước / trang sau</span></div>
+            <div class="key-row"><kbd class="keycap">Ctrl S</kbd><span>Lưu toàn bộ ghi chú &amp; tiến độ lên tài khoản</span></div>
+            <div class="key-row"><kbd class="keycap">Ctrl Z</kbd><span>Hoàn tác nét Highlight / thẻ ghi chú vừa vẽ</span></div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- ==================== KHUNG TÓM TẮT ĐỘC LẬP (GLOBAL DRAWER) ==================== -->
+    <section id="summarySection" class="panel summary-workspace summary-drawer-right" hidden aria-label="Khung đọc tóm tắt độc lập" aria-live="polite">
+      <div class="panel-header summary-panel-header">
+        <div class="summary-panel-title">
+          <h2>Khung đọc tóm tắt độc lập</h2>
+          <span id="summaryCountBadge" class="badge">0 trang</span>
+        </div>
+        <div class="summary-panel-actions">
+          <button id="summaryAddButton" class="button secondary compact-btn" type="button" disabled title="Tóm tắt trang PDF hiện tại bằng AI">+ Tóm tắt</button>
+          <button id="summaryPrevBtn" class="button secondary compact-btn" type="button" disabled title="Xem tóm tắt trước đó">◀ Trước</button>
+          <button id="summaryNextBtn" class="button secondary compact-btn" type="button" disabled title="Xem tóm tắt tiếp theo">Sau ▶</button>
+          <button id="summaryDockButton" class="button secondary compact-btn" type="button" title="Chuyển giữa Khung phải to và Khung riêng toàn chiều rộng">⬓ Xuống dưới</button>
+          <button id="summaryClearAllButton" class="button secondary compact-btn" type="button" hidden title="Xóa toàn bộ tóm tắt đã lưu của tài liệu">Xóa hết</button>
+          <button id="summaryCloseButton" class="button secondary compact-btn" type="button" aria-label="Ẩn khung tóm tắt" title="Đóng khung tóm tắt (dữ liệu vẫn được giữ)">✕ Đóng</button>
+        </div>
+      </div>
+      <div class="summary-workspace-body">
+        <nav id="summaryTabs" class="summary-tabs" aria-label="Chọn trang tóm tắt để xem"></nav>
+        <article id="summaryReader" class="summary-reader">
+          <p class="summary-empty">Chưa có tóm tắt nào. Nói <i>"Hệ thống tóm tắt trang này"</i> hoặc bấm <b>+ Tóm tắt</b>.</p>
+        </article>
+      </div>
+    </section>
   </main>
+
+  <!-- ==================== PHỤ ĐỀ GIỌNG NÓI CỠ LỚN (DISTANT SUBTITLES) ==================== -->
+  <div id="voiceSubtitleOverlay" class="voice-subtitle-overlay" hidden aria-live="polite" role="status">
+    <div class="voice-subtitle-meta">
+      <span class="voice-wave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></span>
+      <span id="voiceSubtitleStatus" class="voice-subtitle-status">Đang nghe lệnh…</span>
+      <span id="voiceSubtitleAction" class="voice-subtitle-action" hidden></span>
+    </div>
+    <div id="voiceSubtitleText" class="voice-subtitle-text">Nói “Hệ thống &lt;lệnh&gt;”…</div>
+  </div>
+
+  <!-- ==================== RAYCAST COMMAND PALETTE (CTRL + K) ==================== -->
+  <dialog id="commandDialog" class="cmd-dialog" aria-label="Bảng lệnh nhanh Command Palette">
+    <div class="cmd-search-bar">
+      <span class="cmd-search-icon" aria-hidden="true">⌘</span>
+      <input id="cmdSearchInput" type="text" placeholder="Gõ để chuyển trang, mở tài liệu, bật camera, tóm tắt…" autocomplete="off" aria-label="Tìm lệnh nhanh">
+      <kbd class="keycap">Esc</kbd>
+    </div>
+    <div id="cmdResultsList" class="cmd-results" role="listbox"></div>
+    <div class="cmd-footer">
+      <span><kbd class="keycap">↑</kbd> <kbd class="keycap">↓</kbd> Di chuyển</span>
+      <span><kbd class="keycap">Enter</kbd> Thực thi</span>
+      <span><kbd class="keycap">Ctrl K</kbd> Đóng/Mở</span>
+    </div>
+  </dialog>
+
+  <dialog id="authDialog" class="auth-dialog" aria-labelledby="authTitle">
+    <div class="auth-header">
+      <h2 id="authTitle">Tài khoản Gesture Slide</h2>
+      <button id="closeAuthButton" type="button" class="icon-button" aria-label="Đóng">×</button>
+    </div>
+    <div class="auth-tabs" role="tablist">
+      <button id="tabLogin" type="button" class="auth-tab" role="tab" aria-selected="true">Đăng nhập</button>
+      <button id="tabRegister" type="button" class="auth-tab" role="tab" aria-selected="false">Đăng ký</button>
+    </div>
+    <form id="authForm" class="auth-form">
+      <label class="auth-field">
+        <span>Tên đăng nhập</span>
+        <input id="authUsername" type="text" autocomplete="username" required minlength="3" maxlength="64" placeholder="vd: baonv">
+      </label>
+      <label id="authDisplayNameRow" class="auth-field" hidden>
+        <span>Tên hiển thị (tùy chọn)</span>
+        <input id="authDisplayName" type="text" maxlength="64" placeholder="vd: Nguyễn Văn Bảo">
+      </label>
+      <label class="auth-field">
+        <span>Mật khẩu</span>
+        <input id="authPassword" type="password" autocomplete="current-password" required minlength="6" maxlength="128" placeholder="Tối thiểu 6 ký tự">
+      </label>
+      <label id="authRememberRow" class="auth-checkbox">
+        <input id="authRemember" type="checkbox">
+        <span>Ghi nhớ đăng nhập (7 ngày)</span>
+      </label>
+      <p id="authError" class="auth-error" role="alert" hidden></p>
+      <button id="authSubmitButton" type="submit" class="button primary full-width">Đăng nhập</button>
+    </form>
+  </dialog>
+
+  <dialog id="unsavedDialog" class="auth-dialog unsaved-dialog" aria-labelledby="unsavedTitle">
+    <div class="auth-header">
+      <h2 id="unsavedTitle">Lưu thay đổi trước khi chuyển?</h2>
+      <button id="closeUnsavedButton" type="button" class="icon-button" aria-label="Đóng">×</button>
+    </div>
+    <div class="unsaved-body">
+      <p id="unsavedMessage" class="unsaved-text">Tài liệu hiện tại có thay đổi chưa được lưu. Bạn muốn lưu lại trước khi mở tài liệu mới không?</p>
+      <div class="unsaved-actions">
+        <button id="unsavedSaveButton" type="button" class="button primary compact">Lưu &amp; Tiếp tục</button>
+        <button id="unsavedDiscardButton" type="button" class="button danger-outline compact">Không lưu</button>
+        <button id="unsavedCancelButton" type="button" class="button secondary compact">Hủy</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="susDialog" class="auth-dialog sus-dialog" aria-labelledby="susTitle">
+    <div class="auth-header">
+      <h2 id="susTitle">Khảo sát trải nghiệm (SUS)</h2>
+      <button id="closeSusButton" type="button" class="icon-button" aria-label="Đóng">×</button>
+    </div>
+    <form id="susForm" class="sus-body">
+      <p id="susSummaryMeta" class="sus-summary-meta">Đồng hồ đã tạm dừng. Mời người thử đánh giá 10 câu (1: Hoàn toàn không đồng ý → 5: Hoàn toàn đồng ý).</p>
+      <div id="susQuestionsList" class="sus-list"></div>
+      <div class="sus-item sus-fatigue-card">
+        <div class="sus-q">Mức độ mỏi tay / thoải mái thể chất khi thao tác (Gorilla Arm)</div>
+        <div id="susFatigueScale" class="sus-scale" role="radiogroup" aria-label="Mức độ mỏi tay từ 1 đến 5">
+          <label class="sus-pill"><input type="radio" name="study_fatigue" value="1"><span>1</span></label>
+          <label class="sus-pill"><input type="radio" name="study_fatigue" value="2"><span>2</span></label>
+          <label class="sus-pill"><input type="radio" name="study_fatigue" value="3"><span>3</span></label>
+          <label class="sus-pill"><input type="radio" name="study_fatigue" value="4"><span>4</span></label>
+          <label class="sus-pill"><input type="radio" name="study_fatigue" value="5"><span>5</span></label>
+        </div>
+        <div class="sus-scale-legend"><span>1 · Rất thoải mái / không mỏi</span><span>5 · Rất mỏi tay</span></div>
+      </div>
+      <label class="study-field">
+        <span>Nhận xét nhanh của người thử (tùy chọn)</span>
+        <input id="susNotesInput" type="text" class="study-input" maxlength="240" placeholder="Cảm nhận độ mượt, mỏi tay, thao tác dễ/khó nhất…">
+      </label>
+      <p id="susError" class="auth-error" role="alert" hidden></p>
+      <div class="sus-footer">
+        <span id="susLiveScore" class="sus-score-pill">Điểm SUS: — / 100</span>
+        <div class="unsaved-actions">
+          <button id="susCancelButton" type="button" class="button secondary compact">Quay lại đo</button>
+          <button id="susSkipButton" type="button" class="button secondary compact">Lưu bỏ qua SUS</button>
+          <button id="susSubmitButton" type="submit" class="button primary compact">Lưu &amp; Chốt phiên</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ==================== PES-STYLE STEP-BY-STEP SPOTLIGHT TOUR ==================== -->
+  <div id="onboardingOverlay" class="onboarding-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="onboardingTitle">
+    <div id="onboardingDim" class="onboarding-dim" aria-hidden="true"></div>
+    <div id="onboardingSpotlight" class="onboarding-spotlight" aria-hidden="true"></div>
+    <div id="onboardingArrow" class="onboarding-arrow" aria-hidden="true" hidden>
+      <svg width="36" height="36" viewBox="0 0 36 36" fill="none">
+        <path d="M18 4v24M18 28l-9-9M18 28l9-9" stroke="#ff5252" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </div>
+    <section id="onboardingCard" class="onboarding-card">
+      <div class="onboarding-top">
+        <span id="onboardingStepBadge" class="onboarding-badge">THIẾT LẬP BAN ĐẦU · 1/7</span>
+        <button id="onboardingSkipBtn" type="button" class="button secondary compact-btn">Bỏ qua hết</button>
+      </div>
+      <h2 id="onboardingTitle">Chọn tay điều khiển duy nhất</h2>
+      <p id="onboardingDesc" class="onboarding-desc"></p>
+      <div id="onboardingExample" class="onboarding-example"></div>
+      <div id="onboardingHandPicker" class="onboarding-hand-picker">
+        <button id="onboardingHandRight" type="button" class="button secondary onboarding-hand-btn is-active" data-pick-hand="right">Tay phải (Chỉ nhận tay phải)</button>
+        <button id="onboardingHandLeft" type="button" class="button secondary onboarding-hand-btn" data-pick-hand="left">Tay trái (Chỉ nhận tay trái)</button>
+      </div>
+      <div class="onboarding-actions">
+        <button id="onboardingPrevBtn" type="button" class="button secondary compact" hidden>← Quay lại</button>
+        <button id="onboardingNextBtn" type="button" class="button primary compact">Bắt đầu hướng dẫn 6 bước →</button>
+      </div>
+    </section>
+  </div>
+
   <noscript>Vui lòng bật JavaScript để mở PDF và điều khiển camera.</noscript>
-  <script type="module" src="/static/app.js?v=note-1"></script>
+  <script type="module" src="/static/app.js?v=hci-16"></script>
 </body>
 </html>

@@ -7,23 +7,40 @@ async function request(url, method = "GET", body = null) {
     cache: "no-store",
   });
   const data = await response.json();
-  if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Yêu cầu camera không hợp lệ.");
+  if (!response.ok) {
+    const error = new Error(typeof data.detail === "string" ? data.detail : "Yêu cầu camera không hợp lệ.");
+    error.status = response.status;
+    throw error;
+  }
   return data;
 }
 
 export class CameraClient {
-  constructor(onStatus, onError, onGesture = null, onScroll = null, onStreamReset = null, onNote = null) {
+  constructor(
+    onStatus,
+    onError,
+    onGesture = null,
+    onScroll = null,
+    onStreamReset = null,
+    onNote = null,
+    onMeta = null,
+    onCalibration = null,
+  ) {
     this.onStatus = onStatus;
     this.onError = onError;
     this.onGesture = onGesture;
     this.onScroll = onScroll;
     this.onStreamReset = onStreamReset;
     this.onNote = onNote;
+    this.onMeta = onMeta;
+    this.onCalibration = onCalibration;
     this.mode = 'read';
     this.context = '';
     this.controlReady = true;
     this.modeRevision = 0;
     this.lastNoteSequence = 0;
+    this.lastMetaSequence = 0;
+    this.lastCalibrationSequence = 0;
     this.clientId = crypto.randomUUID();
     this.sessionId = null;
     this.generation = 0;
@@ -32,6 +49,7 @@ export class CameraClient {
     this.lastGestureSequence = 0;
     this.lastScrollSequence = 0;
     this.reconnectTimer = null;
+    this.stopping = false;
   }
 
   clearTimers() {
@@ -64,7 +82,21 @@ export class CameraClient {
         try {
           const data = JSON.parse(event.data);
           if (!this.controlReady || (data.context ?? '') !== this.context) return;
-          if (data.type === 'NOTE' && this.mode === 'note') {
+
+          if (data.type === 'META') {
+            if (data.sequence > this.lastMetaSequence) {
+              this.lastMetaSequence = data.sequence;
+              if (['MODE_TO_HIGHLIGHT', 'MODE_TO_READ', 'LOCK', 'UNLOCK'].includes(data.action)) {
+                this.mode = data.interaction_mode;
+              }
+              this.onMeta?.(data);
+            }
+          } else if (data.type === 'CALIBRATION') {
+            if (data.sequence > this.lastCalibrationSequence) {
+              this.lastCalibrationSequence = data.sequence;
+              this.onCalibration?.(data);
+            }
+          } else if (data.type === 'NOTE' && this.mode === 'note') {
             if (data.sequence > this.lastNoteSequence) {
               this.lastNoteSequence = data.sequence;
               this.onNote?.(data);
@@ -92,16 +124,22 @@ export class CameraClient {
     } catch (_) {}
   }
 
-  async start(cameraIndex) {
-    const data = await request("/api/camera/start", "POST", {
+  async start(cameraIndex, handedness = null) {
+    const payload = {
       client_id: this.clientId,
       camera_index: cameraIndex,
-    });
+    };
+    if (handedness === "right" || handedness === "left" || handedness === "auto") {
+      payload.handedness = handedness;
+    }
+    const data = await request("/api/camera/start", "POST", payload);
     this.sessionId = data.session_id;
     this.generation++;
     this.lastGestureSequence = 0;
     this.lastScrollSequence = 0;
     this.lastNoteSequence = 0;
+    this.lastMetaSequence = 0;
+    this.lastCalibrationSequence = 0;
     this.modeRevision = 0;
     this.mode = 'read';
     this.context = '';
@@ -127,8 +165,63 @@ export class CameraClient {
     return true;
   }
 
+  async setLock(locked) {
+    if (!this.sessionId) return null;
+    const data = await request(`/api/camera/${this.sessionId}/lock`, 'POST', {locked: !!locked});
+    this.onStatus(data);
+    return data;
+  }
+
+  async applyPreferences(preferences) {
+    if (!this.sessionId || !preferences) return null;
+    const data = await request(`/api/camera/${this.sessionId}/preferences`, 'POST', preferences);
+    this.onStatus(data);
+    return data;
+  }
+
+  async setHandedness(handedness) {
+    if (!this.sessionId) return null;
+    const data = await request(`/api/camera/${this.sessionId}/handedness`, 'POST', {handedness});
+    this.onStatus(data);
+    return data;
+  }
+
+  async startCalibration() {
+    if (!this.sessionId) return null;
+    const data = await request(`/api/camera/${this.sessionId}/calibration/start`, 'POST');
+    this.onStatus(data);
+    return data;
+  }
+
+  async cancelCalibration() {
+    if (!this.sessionId) return null;
+    const data = await request(`/api/camera/${this.sessionId}/calibration/cancel`, 'POST');
+    this.onStatus(data);
+    return data;
+  }
+
+  async applyCalibrationProfile(profile) {
+    if (!this.sessionId || !profile) return null;
+    const data = await request(`/api/camera/${this.sessionId}/calibration/profile`, 'POST', profile);
+    this.onStatus(data);
+    return data;
+  }
+
+  async resetCalibration() {
+    if (!this.sessionId) return null;
+    const data = await request(`/api/camera/${this.sessionId}/calibration/reset`, 'POST');
+    this.onStatus(data);
+    return data;
+  }
+
+  pingHeartbeat() {
+    const session = this.sessionId;
+    if (session) request(`/api/camera/${session}/heartbeat`, "POST").catch(() => {});
+  }
+
   watch() {
     this.clearTimers();
+    if (!this.sessionId) return;
     const session = this.sessionId,
       generation = this.generation;
     let failures = 0;
@@ -140,15 +233,12 @@ export class CameraClient {
         if (generation !== this.generation) return;
         failures = 0;
 
-        // Fallback nhận diện gesture nếu WebSocket không kịp tới
         if (this.mode === 'read' && this.controlReady && (data.control_context ?? '') === this.context && data.gesture_sequence && data.gesture_sequence > this.lastGestureSequence) {
           this.lastGestureSequence = data.gesture_sequence;
           if (this.onGesture && data.last_gesture) {
             this.onGesture({gesture: data.last_gesture, sequence: data.gesture_sequence});
           }
         }
-
-        // A last delta is not a motion history. Resume scrolling only on live WS events.
 
         if (["stopped", "error"].includes(data.state)) {
           this.sessionId = null;
@@ -179,30 +269,41 @@ export class CameraClient {
 
     this.timer = setTimeout(poll, 200);
     this.heartbeatTimer = setInterval(() => {
-      if (session === this.sessionId) request(`/api/camera/${session}/heartbeat`, "POST").catch(() => {});
+      if (session && session === this.sessionId) request(`/api/camera/${session}/heartbeat`, "POST").catch(() => {});
     }, 3000);
   }
 
   async stop() {
-    if (!this.sessionId) return;
+    if (!this.sessionId || this.stopping) return;
     const session = this.sessionId;
+    this.stopping = true;
     this.clearTimers();
     this.disconnectSocket();
     this.generation++;
     this.onStatus({state: "stopping"});
     try {
       await request(`/api/camera/${session}/stop`, "POST");
-      this.sessionId = null;
+      if (this.sessionId === session) this.sessionId = null;
       this.onStatus({state: "stopped"});
     } catch (error) {
-      this.watch();
-      this.connectWebSocket(session, this.generation);
+      if (error?.status === 404) {
+        if (this.sessionId === session) this.sessionId = null;
+        this.onStatus({state: "stopped"});
+        return;
+      }
+      if (this.sessionId === session) {
+        this.watch();
+        this.connectWebSocket(session, this.generation);
+      }
       throw error;
+    } finally {
+      this.stopping = false;
     }
   }
 
   beaconStop() {
     const session = this.sessionId;
+    this.stopping = false;
     this.generation++;
     this.sessionId = null;
     this.clearTimers();

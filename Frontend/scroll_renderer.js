@@ -13,12 +13,26 @@ export class ScrollRenderer {
     this.pending = 0;
     this.lastFrame = null;
     this.lastInput = 0;
+    this.packetInterval = 0;
+  }
+
+  softBrake() {
+    this.pending *= 0.25;
+    if (Math.abs(this.pending) < 0.2) this.reset();
+  }
+
+  _staleMs() {
+    return this.packetInterval ? Math.min(260, Math.max(180, this.packetInterval * 4)) : 180;
   }
 
   push(delta) {
     if (!Number.isFinite(delta) || !this.canScroll()) { this.reset(); return; }
     const now = performance.now();
-    if (now - this.lastInput > 150) this.reset();
+    const gap = this.lastInput ? (now - this.lastInput) : 0;
+    if (gap > this._staleMs()) this.reset();
+    else if (delta && gap >= 12 && gap <= 120) {
+      this.packetInterval = this.packetInterval ? (0.75 * this.packetInterval + 0.25 * gap) : gap;
+    }
     if (delta && this.pending * delta < 0) this.pending = 0;
     this.pending += delta;
     this.lastInput = now;
@@ -27,10 +41,11 @@ export class ScrollRenderer {
 
   tick(now) {
     this.frame = null;
-    if (!this.canScroll() || now - this.lastInput > 150) { this.reset(); return; }
+    if (!this.canScroll() || now - this.lastInput > this._staleMs()) { this.reset(); return; }
     const dt = this.lastFrame == null ? 1000 / 60 : Math.min(50, now - this.lastFrame);
     this.lastFrame = now;
-    const amount = Math.abs(this.pending) < 0.1 ? this.pending : this.pending * (1 - Math.exp(-dt / 12));
+    const tau = this.packetInterval ? Math.min(34, Math.max(14, this.packetInterval * 0.58)) : 14;
+    const amount = Math.abs(this.pending) < 0.1 ? this.pending : this.pending * (1 - Math.exp(-dt / tau));
     this.pending -= amount;
     this.apply(amount);
     if (Math.abs(this.pending) > 0.001) this.frame = requestAnimationFrame(t => this.tick(t));

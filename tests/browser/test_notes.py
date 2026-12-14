@@ -63,9 +63,24 @@ def ui():
         thread.join(timeout=10)
 
 
-def ink_pixels(page):
-    return page.evaluate("""() => {
-        const c = document.querySelector('.note-layer');
+def page_layer(page, number):
+    return page.locator(f'[data-page="{number}"] .note-layer')
+
+
+def navigate_page(page, button, number):
+    # The displayed counter changes before the smooth scroll has finished.
+    page.evaluate("""() => {
+        const stage = document.querySelector('#pdfStage');
+        window.pageScrollDone = false;
+        stage.addEventListener('scrollend', () => { window.pageScrollDone = true; }, {once: true});
+    }""")
+    page.locator(button).click()
+    page.wait_for_function(f"document.querySelector('#pageCounter').textContent === '{number} / 2'")
+    page.wait_for_function("window.pageScrollDone", timeout=5000)
+
+
+def ink_pixels(page, number=1):
+    return page_layer(page, number).evaluate("""c => {
         const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
         let count = 0; for (let i=3;i<d.length;i+=4) if (d[i]) count++;
         return count;
@@ -79,8 +94,10 @@ def stored(page):
     }""")
 
 
-def draw_mouse(page):
-    rect = page.locator('.note-layer').bounding_box()
+def draw_mouse(page, number=1):
+    layer = page_layer(page, number)
+    layer.hover(position={"x": 120, "y": 140})
+    rect = layer.bounding_box()
     x, y = rect['x'] + 120, rect['y'] + 140
     page.mouse.move(x, y); page.mouse.down()
     page.mouse.move(x + 110, y + 35, steps=12); page.mouse.up()
@@ -90,6 +107,7 @@ def draw_mouse(page):
 def test_notes_mouse_zoom_pages_persistence_erase_undo_export(ui):
     page, _, pdf, errors = ui
     page.locator('#noteModeButton').click()
+    page.locator('#notePen').click()
     draw_mouse(page)
     first = stored(page)['1'][0]
     assert len(first['points']) >= 2 and ink_pixels(page) > 0
@@ -97,20 +115,18 @@ def test_notes_mouse_zoom_pages_persistence_erase_undo_export(ui):
     page.screenshot(path=str(Path(tempfile.gettempdir()) / 'gesture-note-preview.png'), full_page=True)
     page.locator('#zoomIn').click(); page.wait_for_timeout(400)
     assert stored(page)['1'][0] == first and ink_pixels(page) > 0
-    page.locator('#nextPage').click()
-    page.wait_for_function("document.querySelector('#pageCounter').textContent === '2 / 2'")
-    assert ink_pixels(page) == 0
-    draw_mouse(page)
+    navigate_page(page, '#nextPage', 2)
+    assert ink_pixels(page, 2) == 0
+    draw_mouse(page, 2)
     assert len(stored(page)['2']) == 1
-    page.locator('#previousPage').click()
-    page.wait_for_function("document.querySelector('#pageCounter').textContent === '1 / 2'")
+    navigate_page(page, '#previousPage', 1)
     assert ink_pixels(page) > 0
     page.locator('#noteUndo').click(); page.wait_for_timeout(400)
     assert ink_pixels(page) == 0
     draw_mouse(page)
     before_erase = stored(page)['1'][0]
     page.locator('#noteEraser').click()
-    rect = page.locator('.note-layer').bounding_box()
+    rect = page_layer(page, 1).bounding_box()
     page.mouse.click(rect['x'] + 120, rect['y'] + 140); page.wait_for_timeout(400)
     assert ink_pixels(page) == 0
     page.locator('#noteUndo').click(); page.wait_for_timeout(400)
@@ -153,17 +169,20 @@ def test_notes_mouse_zoom_pages_persistence_erase_undo_export(ui):
     assert not errors
 
 
-def test_live_hand_cursor_pinch_loss_mode_and_page_isolation(ui):
+@pytest.mark.parametrize("tool", ["notePen", "noteHighlight"])
+def test_live_hand_cursor_pinch_loss_mode_and_page_isolation(ui, tool):
     page, runtime, _, errors = ui
     page.locator('#noteModeButton').click()
+    page.locator('#' + tool).click()
     ControlledDetector.hands = detected(note_hand())
     page.locator('#cameraButton').click()
     page.wait_for_function("document.querySelector('#cameraBadge').textContent.includes('chạy')")
     page.locator('.note-cursor').wait_for(state='visible')
     assert runtime.snapshot()['interaction_mode'] == 'note' and ink_pixels(page) == 0
     ControlledDetector.hands = detected(note_hand(True)); page.wait_for_timeout(120)
-    for x in np.linspace(.50, .58, 8):
-        ControlledDetector.hands = detected(note_hand(True, x=float(x))); page.wait_for_timeout(40)
+    for x in np.linspace(.50, .62, 22):
+        ControlledDetector.hands = detected(note_hand(True, x=float(x))); page.wait_for_timeout(100)
+    assert "drawing" in page.locator(".note-cursor").get_attribute("class").split()
     ControlledDetector.hands = detected(note_hand(x=.58)); page.wait_for_timeout(400)
     assert len(stored(page)['1']) == 1 and ink_pixels(page) > 0
     ControlledDetector.hands = []
@@ -175,7 +194,7 @@ def test_live_hand_cursor_pinch_loss_mode_and_page_isolation(ui):
     page.locator('#nextPage').click()
     page.wait_for_function("document.querySelector('#pageCounter').textContent === '2 / 2'")
     page.wait_for_timeout(350)
-    assert ink_pixels(page) == 0
+    assert ink_pixels(page, 2) == 0
     page.locator('#readModeButton').click(); page.wait_for_timeout(150)
     assert runtime.snapshot()['interaction_mode'] == 'read' and page.locator('.note-cursor').is_hidden()
     page.locator('#cameraButton').click()

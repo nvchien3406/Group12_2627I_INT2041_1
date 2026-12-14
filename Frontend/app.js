@@ -1,35 +1,37 @@
-import {PdfViewer} from "./pdf_viewer.js?v=hci-16";
-import {CameraClient} from "./camera_client.js?v=hci-16";
-import {ScrollRenderer} from "./scroll_renderer.js?v=hci-16";
-import {AnnotationStore, exportAnnotatedPdf} from "./annotation_store.js?v=hci-16";
-import {NoteController} from "./note_controller.js?v=hci-16";
-import {VoiceController} from "./voice_controller.js?v=hci-16";
-import {SummaryStore} from "./summary_store.js?v=hci-16";
-import {AccountClient} from "./account_client.js?v=hci-16";
-import {UiShell} from "./ui_shell.js?v=hci-16";
-import {StudyClient, STUDY_TASKS, SUS_QUESTIONS, computeSusScore} from "./study_client.js?v=hci-16";
+import {PdfViewer} from "./pdf_viewer.js?v=hci-26";
+import {CameraClient} from "./camera_client.js?v=hci-26";
+import {ScrollRenderer} from "./scroll_renderer.js?v=hci-26";
+import {AnnotationStore, exportAnnotatedPdf} from "./annotation_store.js?v=hci-26";
+import {NoteController} from "./note_controller.js?v=hci-26";
+import {VoiceController} from "./voice_controller.js?v=hci-26";
+import {SummaryStore} from "./summary_store.js?v=hci-26";
+import {AccountClient} from "./account_client.js?v=hci-26";
+import {UiShell} from "./ui_shell.js?v=hci-26";
+import {StudyClient, STUDY_TASKS, SUS_QUESTIONS, computeSusScore} from "./study_client.js?v=hci-26";
+import {GestureSimulator} from "./gesture_simulator.js?v=hci-26";
 
 const $ = id => document.getElementById(id);
 const CAL_STORAGE_PREFIX = "gesture-calibration-v1";
 const SUMMARY_DOCK_KEY = "gesture-summary-dock-v1";
 const DOMINANT_HAND_KEY = "gesture-dominant-hand-v1";
 const SOUND_MUTE_KEY = "gesture-sound-muted-v1";
+const CAMERA_ENGINE_KEY = "hmi_camera_engine";
 
 const DEFAULT_PREFS_CLIENT = {
   handedness: "right",
   scroll_gain: 3000,
   scroll_deadzone: 0.0012,
-  swipe_min_dx: 0.90,
+  swipe_min_dx: 0.58,
   pinch_on: 0.28,
   preset: "balanced",
   sound_enabled: true,
 };
 
 const GESTURE_PRESETS = {
-  near_desk: {scroll_gain: 2400, scroll_deadzone: 0.0010, swipe_min_dx: 0.80, pinch_on: 0.28},
-  balanced: {scroll_gain: 3000, scroll_deadzone: 0.0012, swipe_min_dx: 0.90, pinch_on: 0.28},
-  far_stage: {scroll_gain: 4400, scroll_deadzone: 0.0014, swipe_min_dx: 0.72, pinch_on: 0.30},
-  steady_hand: {scroll_gain: 2200, scroll_deadzone: 0.0028, swipe_min_dx: 1.15, pinch_on: 0.24},
+  near_desk: {scroll_gain: 2400, scroll_deadzone: 0.0010, swipe_min_dx: 0.52, pinch_on: 0.28},
+  balanced: {scroll_gain: 3000, scroll_deadzone: 0.0012, swipe_min_dx: 0.58, pinch_on: 0.28},
+  far_stage: {scroll_gain: 4400, scroll_deadzone: 0.0014, swipe_min_dx: 0.48, pinch_on: 0.30},
+  steady_hand: {scroll_gain: 2200, scroll_deadzone: 0.0028, swipe_min_dx: 0.78, pinch_on: 0.24},
 };
 
 const PRESET_DESCRIPTIONS = {
@@ -43,9 +45,10 @@ const PRESET_DESCRIPTIONS = {
 const viewer = new PdfViewer($("pdfStage"), $("canvasHost"));
 const account = new AccountClient();
 let shell = null;
+let simulator = null;
 let savedWorkspaceScroll = 0;
 let skipWorkspaceScrollRestore = false;
-let importBusy = false, cameraBusy = false, serverReady = false, cameraState = "stopped";
+let importBusy = false, cameraBusy = false, serverReady = false, cameraState = "stopped", localCameraAvailable = true;
 let previewSession = null;
 let noteMode = false, locked = false, interactionBusy = false, exporting = false, interactionTicket = 0;
 let selectedSummaryPage = null, summaryLayout = "right";
@@ -84,6 +87,7 @@ async function setDominantHand(hand, {syncServer = true, persistPref = false} = 
   if ($("prefHandedness")) $("prefHandedness").value = chosen;
   if ($("cameraHandSelect")) $("cameraHandSelect").value = chosen;
   shell?.setDominantHandUi?.(chosen);
+  simulator?.setDominantHand?.(chosen);
   if (syncServer && camera.sessionId) {
     try { await camera.setHandedness(chosen); } catch {}
   }
@@ -399,7 +403,7 @@ function controls() {
   $("zoomLevel").textContent = loaded ? `${Math.round(viewer.scale * 100)}%` : "—";
 
   if (!loaded) {
-    $("viewHint").textContent = "Mở PDF để bắt đầu cuộn liên tục.";
+    $("viewHint").textContent = "Mở PDF hoặc PowerPoint (.pptx) để bắt đầu.";
   } else if (locked) {
     $("viewHint").textContent = "Đang khóa · Xòe tay rồi nắm lại 0,7 giây hoặc bấm Mở khóa.";
   } else if (noteMode) {
@@ -407,7 +411,7 @@ function controls() {
   } else if (viewer.isSlideDeck) {
     $("viewHint").textContent = "Slide thuyết trình ngang · Tự vừa khít 1 trang · Xòe tay quẹt trái/phải để chuyển dứt khoát từng slide.";
   } else {
-    $("viewHint").textContent = "Cuộn liên tục · Khép sát 2 ngón Trỏ & Giữa để lướt · Dựng thẳng tay 85°–95° và nắm chặt 0.7s để Khóa.";
+    $("viewHint").textContent = "Cuộn liên tục · Khép sát 2 ngón Trỏ & Giữa để lướt · Xòe tay rồi nắm đấm giữ 1 nhịp để Khóa.";
   }
 
   $("pdfInput").disabled = importBusy || exporting;
@@ -415,6 +419,7 @@ function controls() {
   $("nextPage").disabled = importBusy || viewer.busy || !loaded || viewer.currentPage >= viewer.totalPages;
   $("cameraButton").disabled = cameraBusy || importBusy || !loaded || !serverReady;
   $("cameraButton").textContent = cameraBusy ? "Đang xử lý…" : camera.sessionId ? "Tắt camera" : "Bật camera";
+  if ($("cameraEngine")) $("cameraEngine").disabled = cameraBusy || !!camera.sessionId || !localCameraAvailable;
   $("cameraIndex").disabled = cameraBusy || !!camera.sessionId;
   $("pageCounter").textContent = loaded ? `${viewer.currentPage} / ${viewer.totalPages}` : "— / —";
   if ($("dockMiniPage")) $("dockMiniPage").textContent = loaded ? `${viewer.currentPage}/${viewer.totalPages}` : "";
@@ -473,14 +478,22 @@ function status(data) {
   $("cameraBadge").textContent = labels[data.state] || data.state;
   $("cameraBadge").className = `badge ${data.state}`;
   if (data.state === "running") {
+    const isBrowserEngine = (data.engine || camera.getEngine()) === "browser";
     $("cameraEmpty").hidden = true;
-    $("cameraPreview").hidden = false;
+    if (isBrowserEngine) {
+      $("cameraPreview").removeAttribute("src");
+      $("cameraPreview").hidden = true;
+      if ($("cameraCanvas")) $("cameraCanvas").hidden = false;
+    } else {
+      if ($("cameraCanvas")) $("cameraCanvas").hidden = true;
+      $("cameraPreview").hidden = false;
+    }
     const touchHints = {
       HOVER: "Đã thấy tay · Khép sát 2 ngón (Trỏ & Giữa) chạm nhau, gập Nhẫn & Út để cuộn liên tục.",
       TOUCH_DOWN: "Đã chạm 2 ngón khép sát · Đẩy/kéo tay để cuộn có gia tốc.",
       SCROLLING: data.is_coasting
         ? "Đang giữ nhịp cuộn mượt qua mất khung ngắn…"
-        : "Đang cuộn 2 ngón khép sát · Tách 2 ngón để dừng, dựng thẳng 85°–95° & nắm chặt 0.7s để khóa.",
+        : "Đang cuộn 2 ngón khép sát · Tách 2 ngón để dừng, xòe tay rồi nắm đấm để khóa.",
       LIFT_OFF: "Đang trượt quán tính · Chạm 2 ngón khép giữ yên để phanh.",
     };
     $("cameraMessage").textContent = data.waiting_for_open && data.hand_count && !data.calibration?.active
@@ -500,17 +513,19 @@ function status(data) {
   } else if (["stopped", "error"].includes(data.state)) {
     $("cameraPreview").removeAttribute("src");
     $("cameraPreview").hidden = true;
+    if ($("cameraCanvas")) $("cameraCanvas").hidden = true;
     $("cameraEmpty").hidden = false;
     previewSession = null;
     $("cameraPlaceholder").textContent = data.state === "error" ? "Chưa kết nối được camera" : viewer.document ? "Camera đã tắt" : "Mở PDF để bật camera";
     $("cameraMessage").textContent = viewer.document ? "Bấm Bật camera để bắt đầu nhận diện." : "Chọn PDF trước khi bắt đầu nhận diện.";
-    if (data.error) {
+    if (data.error && !simulator?.active) {
       showError(data.error);
       if (data.state === "error" && prevCameraState !== "error") {
         study.logAutoError(`camera: ${data.error}`);
       }
     }
   }
+  simulator?.handleCameraStatus?.(data);
   $("handCount").textContent = data.state === "running" ? data.hand_count : "—";
   $("cameraFps").textContent = data.fps > 0 ? data.fps.toFixed(1) : "—";
   $("processingTime").textContent = data.processing_ms > 0 ? data.processing_ms.toFixed(0) : "—";
@@ -533,7 +548,9 @@ function status(data) {
         ? "Tay phải"
         : `Bàn tay ${index + 1}`;
     const name = document.createElement("span"); name.textContent = hLabel;
-    const count = document.createElement("span"); count.textContent = `${hand.landmarks.length} khớp đang theo dõi`;
+    const count = document.createElement("span");
+    const lmCount = hand.landmark_count ?? hand.landmarks?.length ?? 21;
+    count.textContent = `${lmCount} khớp đang theo dõi`;
     row.append(name, count); return row;
   });
   $("handDetails").replaceChildren(...rows);
@@ -585,6 +602,10 @@ function hideVoiceSubtitleIfIdle() {
 }
 
 function handleMeta(data) {
+  if (simulator?.active) {
+    simulator.handleMeta(data);
+    return;
+  }
   const dwellOverlay = $("dwellOverlay");
   if (data.action === "DWELL" && data.dwell_gesture && data.dwell_progress > 0) {
     dwellOverlay.hidden = false;
@@ -671,25 +692,31 @@ function handleCalibration(data) {
 }
 
 async function handleGesture(event) {
+  if (simulator?.active) {
+    simulator.handleGesture(event);
+    return;
+  }
   if (!viewer.document || noteMode || locked || interactionBusy || exporting || document.hidden) return;
-  if (event.gesture === "SWIPE_RIGHT") {
-    study.logEvent("gesture", {latency_ms: measureWsLatency(event), detail: "SWIPE_RIGHT"});
+  if (event.gesture === "SWIPE_LEFT") {
+    study.logEvent("gesture", {latency_ms: measureWsLatency(event), detail: "SWIPE_LEFT"});
+    const wasSlideDeck = viewer.isSlideDeck;
     if (await navigate(1)) {
-      playChime("page");
+      if (!wasSlideDeck) playChime("page");
       showGestureFeedback(
         viewer.isSlideDeck
-          ? `▶ Slide ${viewer.currentPage}/${viewer.totalPages} (Swipe Right)`
-          : "👉 Trang tiếp theo (Swipe Right)"
+          ? `▶ Slide ${viewer.currentPage}/${viewer.totalPages} (Quẹt Phải → Trái)`
+          : "👉 Trang tiếp theo (Quẹt Phải → Trái)"
       );
     }
-  } else if (event.gesture === "SWIPE_LEFT") {
-    study.logEvent("gesture", {latency_ms: measureWsLatency(event), detail: "SWIPE_LEFT"});
+  } else if (event.gesture === "SWIPE_RIGHT") {
+    study.logEvent("gesture", {latency_ms: measureWsLatency(event), detail: "SWIPE_RIGHT"});
+    const wasSlideDeck = viewer.isSlideDeck;
     if (await navigate(-1)) {
-      playChime("page");
+      if (!wasSlideDeck) playChime("page");
       showGestureFeedback(
         viewer.isSlideDeck
-          ? `◀ Slide ${viewer.currentPage}/${viewer.totalPages} (Swipe Left)`
-          : "👈 Trang trước (Swipe Left)"
+          ? `◀ Slide ${viewer.currentPage}/${viewer.totalPages} (Quẹt Trái → Phải)`
+          : "👈 Trang trước (Quẹt Trái → Phải)"
       );
     }
   }
@@ -710,6 +737,10 @@ const touchpadScroll = new ScrollRenderer(
 viewer.isScrollActive = () => touchpadScroll.frame != null;
 
 function handleScroll(data) {
+  if (simulator?.active) {
+    simulator.handleScroll(data);
+    return;
+  }
   if (noteMode || locked || interactionBusy || exporting) return;
   if (Math.abs(data.scroll_delta) > 0.1 || data.state === "TOUCH_DOWN") {
     viewer.cancelProgrammaticScroll();
@@ -734,6 +765,10 @@ const camera = new CameraClient(
   handleScroll,
   () => { resetScroll(); notes.pauseLive(); },
   sample => {
+    if (simulator?.active) {
+      simulator.handleNote(sample);
+      return;
+    }
     if (noteMode && !locked && !interactionBusy && !viewer.busy && !importBusy && !exporting && !document.hidden) {
       notes.receive(sample);
     }
@@ -741,6 +776,57 @@ const camera = new CameraClient(
   handleMeta,
   handleCalibration,
 );
+camera.setPreviewCanvases($("cameraCanvas"), $("simCameraCanvas"));
+
+async function refreshCameraDeviceOptions() {
+  const select = $("cameraIndex");
+  if (!select) return;
+  const prevValue = select.value;
+  if (camera.getEngine() === "browser") {
+    let devices = [];
+    try { devices = await camera.listBrowserDevices(); } catch {}
+    select.replaceChildren();
+    if (!devices.length) {
+      const opt = document.createElement("option");
+      opt.value = "";
+      opt.textContent = "Webcam mặc định trình duyệt";
+      select.appendChild(opt);
+      return;
+    }
+    devices.forEach((dev, idx) => {
+      const opt = document.createElement("option");
+      opt.value = dev.deviceId || "";
+      opt.textContent = dev.label || `Webcam ${idx + 1}`;
+      select.appendChild(opt);
+    });
+    if (prevValue && [...select.options].some(o => o.value === prevValue)) {
+      select.value = prevValue;
+    }
+    return;
+  }
+  select.replaceChildren();
+  for (let i = 0; i <= 4; i++) {
+    const opt = document.createElement("option");
+    opt.value = String(i);
+    opt.textContent = i === 0 ? "Camera 0 · mặc định" : `Camera ${i}`;
+    select.appendChild(opt);
+  }
+  if (/^[0-4]$/.test(prevValue)) select.value = prevValue;
+}
+
+$("cameraEngine")?.addEventListener("change", async () => {
+  const sel = $("cameraEngine");
+  if (!sel) return;
+  const chosen = (!localCameraAvailable || sel.value === "browser") ? "browser" : "local";
+  sel.value = chosen;
+  try { localStorage.setItem(CAMERA_ENGINE_KEY, chosen); } catch {}
+  if (camera.sessionId) {
+    try { await camera.stop(); } catch {}
+  }
+  camera.setEngine(chosen);
+  await refreshCameraDeviceOptions();
+  controls();
+});
 
 async function syncInteraction() {
   const ticket = ++interactionTicket;
@@ -865,6 +951,21 @@ window.addEventListener("keydown", event => {
   if (noteMode && event.key === "Escape") setMode("read");
 });
 
+function setDocumentTypeBadge(name = "") {
+  const badge = document.querySelector(".document-title .file-badge");
+  if (!badge) return;
+  const lower = String(name || "").toLowerCase();
+  badge.textContent = (lower.endsWith(".pptx") || lower.includes("(slide).pdf")) ? "PPTX" : "PDF";
+}
+
+function toLibraryUploadName(name = "") {
+  const raw = String(name || "").trim();
+  if (raw.toLowerCase().endsWith(".pptx")) {
+    return raw.replace(/\.pptx$/i, " (Slide).pdf");
+  }
+  return raw || "document.pdf";
+}
+
 async function openPdfFile(file) {
   if (!file || importBusy || exporting || savingChanges) return;
   notes.pauseLive();
@@ -874,7 +975,8 @@ async function openPdfFile(file) {
   importBusy = true; showError(); controls();
   shell?.activateView("workspace", {skipCallback: true});
   void $("pdfStage")?.offsetWidth;
-  $("pdfStatus").textContent = "Đang đọc PDF…";
+  const isPptx = file.name.toLowerCase().endsWith(".pptx");
+  $("pdfStatus").textContent = isPptx ? "Đang chuyển PowerPoint sang Slide…" : "Đang đọc PDF…";
   const previousName = currentFileName;
   currentFileName = file.name;
   savedWorkspaceScroll = 0;
@@ -883,10 +985,14 @@ async function openPdfFile(file) {
     await camera.stop();
     $("pdfEmpty").hidden = true;
     $("canvasHost").hidden = false;
+    viewer.onImportProgress = msg => {
+      if (msg) $("pdfStatus").textContent = msg;
+    };
     await viewer.open(file);
     openedFromLibrary = false;
     $("fileName").textContent = file.name;
-    $("pdfStatus").textContent = `${viewer.totalPages} trang`;
+    setDocumentTypeBadge(file.name);
+    $("pdfStatus").textContent = viewer.isSlideDeck ? `${viewer.totalPages} slide` : `${viewer.totalPages} trang`;
     $("cameraPlaceholder").textContent = "Sẵn sàng bật camera";
     $("cameraMessage").textContent = "Bấm Bật camera và đưa tay vào khung hình.";
     if (currentUser) {
@@ -899,11 +1005,15 @@ async function openPdfFile(file) {
     if (!viewer.document) {
       summaries.clear();
       $("fileName").textContent = "Chưa có tài liệu";
+      setDocumentTypeBadge("");
       $("canvasHost").hidden = true;
       $("pdfEmpty").hidden = false;
     }
-    $("pdfStatus").textContent = viewer.document ? `${viewer.totalPages} trang` : "Chọn lại PDF";
+    $("pdfStatus").textContent = viewer.document
+      ? (viewer.isSlideDeck ? `${viewer.totalPages} slide` : `${viewer.totalPages} trang`)
+      : "Chọn lại tài liệu";
   } finally {
+    viewer.onImportProgress = null;
     importBusy = false; controls();
   }
 }
@@ -950,6 +1060,7 @@ $("nextPage").addEventListener("click", () => navigate(1));
 window.addEventListener("keydown", event => {
   if (event.target.matches("input,select,textarea") || !viewer.document) return;
   if ($("authDialog")?.open || $("unsavedDialog")?.open || $("commandDialog")?.open || $("susDialog")?.open) return;
+  if (simulator?.active) return;
   if (["ArrowLeft", "ArrowRight"].includes(event.key)) {
     event.preventDefault(); navigate(event.key === "ArrowRight" ? 1 : -1);
   }
@@ -962,7 +1073,10 @@ $("cameraButton").addEventListener("click", async () => {
     if (camera.sessionId) await camera.stop();
     else {
       const dominantHand = getDominantHand();
-      const session = await camera.start(Number($("cameraIndex").value), dominantHand);
+      const camDev = camera.getEngine() === "browser"
+        ? ($("cameraIndex").value || "")
+        : Number($("cameraIndex").value);
+      const session = await camera.start(camDev, dominantHand);
       if (!currentUser) {
         try { await camera.applyPreferences({...guestGesturePrefs, handedness: dominantHand}); } catch {}
       }
@@ -977,7 +1091,15 @@ $("cameraButton").addEventListener("click", async () => {
       }
       await syncInteraction();
       previewSession = session;
-      $("cameraPreview").src = `/api/camera/${session}/preview`;
+      if (camera.getEngine() === "browser") {
+        $("cameraPreview").removeAttribute("src");
+        $("cameraPreview").hidden = true;
+        if ($("cameraCanvas")) $("cameraCanvas").hidden = false;
+        await refreshCameraDeviceOptions();
+      } else {
+        if ($("cameraCanvas")) $("cameraCanvas").hidden = true;
+        $("cameraPreview").src = `/api/camera/${session}/preview`;
+      }
     }
   } catch (error) { showError(error.message); }
   finally { cameraBusy = false; controls(); $("cameraButton").blur(); }
@@ -1089,9 +1211,13 @@ window.addEventListener("keydown", event => {
 });
 
 const voice = new VoiceController({
-  getLocked: () => locked,
+  getLocked: () => (simulator?.active ? false : locked),
   getRequireWakeWord: () => $("voiceWakeToggle").checked,
   onState: (st, eff) => {
+    if (simulator?.active) {
+      simulator.handleVoiceState(st);
+      return;
+    }
     const effLabel = eff === "deepgram" ? "Siêu nhanh" : eff === "groq" ? "Trực tuyến" : eff === "gemini" ? "AI" : "Nhanh";
     const listeningNow = ["listening", "speaking", "transcribing"].includes(st);
     $("voiceButton").setAttribute("aria-pressed", String(listeningNow));
@@ -1164,6 +1290,10 @@ const voice = new VoiceController({
     });
   },
   onTranscript: res => {
+    if (simulator?.active) {
+      simulator.handleVoiceTranscript(res);
+      return;
+    }
     $("voiceBar").hidden = false;
     const msPart = res.stt_ms ? ` · ${res.stt_ms}ms` : "";
     $("voiceTranscript").textContent = `“${res.transcript || ""}”${msPart}`;
@@ -1218,6 +1348,10 @@ const voice = new VoiceController({
     }
   },
   onCommand: async res => {
+    if (simulator?.active) {
+      simulator.handleVoiceCommand(res);
+      return;
+    }
     const act = res.action;
     if (!["voice_retry", "voice_cancel"].includes(act)) {
       study.logEvent("voice", {latency_ms: res.stt_ms, detail: act});
@@ -2202,7 +2336,7 @@ function applyPrefsToForm(prefs) {
   shell?.setDominantHandUi?.(hand);
   $("prefScrollGain").value = String(prefs.scroll_gain ?? 3000);
   $("prefScrollDeadzone").value = String(prefs.scroll_deadzone ?? 0.0012);
-  $("prefSwipeMinDx").value = String(prefs.swipe_min_dx ?? 0.9);
+  $("prefSwipeMinDx").value = String(prefs.swipe_min_dx ?? 0.58);
   $("prefPinchOn").value = String(prefs.pinch_on ?? 0.28);
   soundEnabled = prefs.sound_enabled !== false;
   soundMuted = !soundEnabled;
@@ -2269,6 +2403,7 @@ function resetEmptyViewer() {
   if ($("summarySection")) $("summarySection").hidden = true;
   noteMode = false;
   $("fileName").textContent = "Chưa có tài liệu";
+  setDocumentTypeBadge("");
   $("pdfStatus").textContent = "Chọn một file để bắt đầu";
   $("canvasHost").hidden = true;
   $("pdfEmpty").hidden = false;
@@ -2294,12 +2429,12 @@ function scheduleProgressSync(documentId, lastPage, pageCount) {
 
 async function uploadCurrentPdfToLibrary(name) {
   if (!currentUser || !viewer.documentId || !viewer.sourceBytes) return false;
-  setNoteSyncBadge("Đang lưu PDF…", false);
+  setNoteSyncBadge("Đang lưu tài liệu…", false);
   const btn = $("saveCurrentDocButton");
   if (btn) btn.disabled = true;
   try {
     const item = await account.uploadDocument(viewer.sourceBytes, {
-      name: name || currentFileName || "document.pdf",
+      name: toLibraryUploadName(name || currentFileName),
       pageCount: viewer.totalPages || 0,
     });
     openedFromLibrary = true;
@@ -2349,7 +2484,8 @@ async function openDocumentFromLibrary(doc) {
       initialPage: doc.last_page || 1,
     });
     $("fileName").textContent = currentFileName;
-    $("pdfStatus").textContent = `${viewer.totalPages} trang`;
+    setDocumentTypeBadge(currentFileName);
+    $("pdfStatus").textContent = viewer.isSlideDeck ? `${viewer.totalPages} slide` : `${viewer.totalPages} trang`;
     $("cameraPlaceholder").textContent = "Sẵn sàng bật camera";
     $("cameraMessage").textContent = "Bấm Bật camera và đưa tay vào khung hình.";
     await account.updateDocumentProgress(doc.document_id, {
@@ -2727,7 +2863,7 @@ $("authForm").addEventListener("submit", async event => {
       if (isNewAccount) {
         try { localStorage.removeItem(`gesture-onboarding-user-${currentUser.id}`); } catch {}
       }
-      shell?.startOnboardingTour(0);
+      openLiveSimulation({scenarioId: null, fromStart: true});
     }
   } catch (error) {
     showAuthError(error.message);
@@ -2887,7 +3023,24 @@ try {
   const response = await fetch("/api/health", {signal: AbortSignal.timeout(5000)});
   const health = await response.json();
   serverReady = response.ok && health.ok && health.model_ready;
-  $("serverStatus").textContent = serverReady ? "Local · sẵn sàng" : "Thiếu model";
+  localCameraAvailable = Boolean(health.local_camera_available);
+  let savedEngine = "browser";
+  try {
+    const rawEng = localStorage.getItem(CAMERA_ENGINE_KEY);
+    if (rawEng === "local" || rawEng === "browser") savedEngine = rawEng;
+  } catch {}
+  const initialEngine = localCameraAvailable ? savedEngine : "browser";
+  camera.setEngine(initialEngine);
+  if ($("cameraEngine")) {
+    $("cameraEngine").value = initialEngine;
+    const localOpt = $("cameraEngine").querySelector('option[value="local"]');
+    if (localOpt) localOpt.disabled = !localCameraAvailable;
+    $("cameraEngine").disabled = !localCameraAvailable;
+  }
+  await refreshCameraDeviceOptions();
+  $("serverStatus").textContent = serverReady
+    ? (health.mode === "cloud-edge" ? "Cloud · WebGL" : "Sẵn sàng")
+    : "Thiếu model";
   $("serverStatus").classList.toggle("ready", serverReady);
   if (!serverReady) showError("Thiếu model nhận diện. Chạy lại install.bat rồi khởi động server.");
 } catch { showError("Không kết nối được backend. Hãy chạy run.bat và mở http://127.0.0.1:8000."); }
@@ -2923,6 +3076,85 @@ function syncNotesHubSnapshot() {
   });
 }
 
+simulator = new GestureSimulator({
+  getCameraEngine: () => camera.getEngine(),
+  onPickDominantHand: hand => setDominantHand(hand, {syncServer: true, persistPref: !!currentUser}),
+  playChime: kind => playChime(kind),
+  requestStartCamera: async hand => {
+    if (camera.sessionId) return camera.sessionId;
+    const dominantHand = hand === "left" ? "left" : getDominantHand();
+    const camDev = camera.getEngine() === "browser"
+      ? ($("cameraIndex")?.value || "")
+      : Number($("cameraIndex")?.value || 0);
+    const session = await camera.start(camDev, dominantHand);
+    if (!currentUser) {
+      try { await camera.applyPreferences({...guestGesturePrefs, handedness: dominantHand}); } catch {}
+    }
+    const saved = loadSavedCalibration();
+    if (saved) {
+      const calPayload = {...saved};
+      if (Math.abs(Number($("prefPinchOn")?.value || 0.28) - 0.28) > 1e-4) {
+        delete calPayload.pinch_on;
+        delete calPayload.pinch_off;
+      }
+      try { await camera.applyCalibrationProfile(calPayload); } catch {}
+    }
+    await camera.setInteraction("read");
+    previewSession = session;
+    return session;
+  },
+  requestSetMode: async mode => {
+    if (!camera.sessionId) return;
+    try { await camera.setInteraction(mode === "note" ? "note" : "read"); } catch {}
+  },
+  requestSetLock: async isLocked => {
+    if (!camera.sessionId) return;
+    try { await camera.setLock(Boolean(isLocked)); } catch {}
+  },
+  requestTriggerVoice: () => {
+    if (voice.turnOpen) voice.restartTurn();
+    else voice.triggerOnce();
+  },
+  onFinishAndOpenPdf: () => {
+    shell?.activateView("workspace");
+    setTimeout(() => $("pdfInput")?.click(), 140);
+  },
+  onClose: async ({markSeen, hadCameraBefore, prevNoteMode, prevLocked}) => {
+    if (markSeen) shell?.markOnboardingSeen?.();
+    if (voice.turnOpen) voice.cancelTurn();
+    if (!hadCameraBefore && camera.sessionId && !viewer.document) {
+      try { await camera.stop(); } catch {}
+    } else if (camera.sessionId) {
+      try { await camera.setLock(Boolean(prevLocked)); } catch {}
+      locked = Boolean(prevLocked);
+      noteMode = Boolean(prevNoteMode);
+      await syncInteraction();
+      previewSession = camera.sessionId;
+      if (camera.getEngine() === "browser") {
+        $("cameraPreview").removeAttribute("src");
+        $("cameraPreview").hidden = true;
+        if ($("cameraCanvas")) $("cameraCanvas").hidden = false;
+      } else {
+        if ($("cameraCanvas")) $("cameraCanvas").hidden = true;
+        $("cameraPreview").src = `/api/camera/${camera.sessionId}/preview`;
+      }
+    }
+    controls();
+  },
+});
+
+function openLiveSimulation({scenarioId = null, fromStart = true} = {}) {
+  simulator?.open({
+    scenarioId,
+    fromStart,
+    dominantHand: getDominantHand(),
+    cameraRunning: cameraState === "running" && !!camera.sessionId,
+    sessionId: camera.sessionId,
+    prevNoteMode: noteMode,
+    prevLocked: locked,
+  });
+}
+
 shell = new UiShell({
   onViewChange: viewName => {
     if (viewName !== "workspace" && document.body.classList.contains("presentation-mode")) {
@@ -2942,6 +3174,7 @@ shell = new UiShell({
     }
   },
   onThemeChange: theme => {
+    simulator?.renderThemeRefresh?.();
     if (currentUser) account.updatePreferences({theme}).catch(() => {});
   },
   onWorkspaceLayoutChange: () => {
@@ -2975,7 +3208,7 @@ shell = new UiShell({
       showGestureFeedback(chosen === "left" ? "✋ Chỉ nhận 1 tay: Tay trái" : "✋ Chỉ nhận 1 tay: Tay phải");
     }
     else if (actionId === "action:toggle-mute") setSoundMuted(!soundMuted);
-    else if (actionId === "action:start-tour") shell?.startOnboardingTour(0);
+    else if (actionId === "action:start-tour") openLiveSimulation({scenarioId: null, fromStart: true});
     else if (actionId === "action:toggle-camera") $("cameraButton")?.click();
     else if (actionId === "action:toggle-dock") shell?.toggleWorkspaceDock();
     else if (actionId === "action:toggle-pip") shell?.setCameraPip(!shell.pipActive);
@@ -2998,6 +3231,7 @@ shell = new UiShell({
     currentUser ? `gesture-onboarding-user-${currentUser.id}` : "gesture-onboarding-v1"
   ),
   onPickDominantHand: hand => setDominantHand(hand, {syncServer: true, persistPref: !!currentUser}),
+  onStartSimulation: opts => openLiveSimulation(opts),
   onPrepareTourStep: step => {
     if (!step) return;
     if (step.prepare === "overview") {
@@ -3460,5 +3694,5 @@ await loadStudySessions();
 controls();
 shell?.setDominantHandUi?.(getDominantHand());
 if (!shell?.hasSeenOnboarding()) {
-  shell?.startOnboardingTour(0);
+  openLiveSimulation({scenarioId: null, fromStart: true});
 }

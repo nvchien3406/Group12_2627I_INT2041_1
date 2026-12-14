@@ -1,4 +1,7 @@
-import cv2
+try:
+    import cv2
+except ImportError:
+    cv2 = None
 import numpy as np
 from .fsm import TouchpadState
 from .geometry import TouchpadBox
@@ -69,9 +72,12 @@ class HUDVisualizer:
         hand_center: tuple[float, float] | None = None,
         gain_multiplier: float = 1.0,
         calibration_status: dict | None = None,
+        in_place: bool = False,
     ) -> np.ndarray:
         """Vẽ HUD chuẩn xác theo chế độ hiện hành (LOCKED / HIGHLIGHT / READ / CALIBRATION)."""
-        canvas = frame.copy()
+        if cv2 is None or frame is None:
+            return frame
+        canvas = frame if in_place else frame.copy()
         h, w = canvas.shape[:2]
 
         if calibration_status and calibration_status.get("active"):

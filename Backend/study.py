@@ -50,6 +50,19 @@ VALID_EVENT_TYPES = (
 MAX_BATCH_EVENTS = 200
 MAX_TEXT_LEN = 240
 
+SUS_QUESTION_LABELS = (
+    "1. Tôi nghĩ mình sẽ muốn sử dụng hệ thống này thường xuyên.",
+    "2. Tôi thấy hệ thống này phức tạp một cách không cần thiết.",
+    "3. Tôi thấy hệ thống này dễ sử dụng.",
+    "4. Tôi nghĩ mình cần người hỗ trợ kỹ thuật mới dùng được hệ thống này.",
+    "5. Tôi thấy các chức năng của hệ thống được kết hợp với nhau rất hợp lý.",
+    "6. Tôi thấy hệ thống có quá nhiều điểm thiếu nhất quán.",
+    "7. Tôi nghĩ đa số mọi người sẽ học cách dùng hệ thống này rất nhanh.",
+    "8. Tôi thấy hệ thống khá cồng kềnh / bất tiện khi sử dụng.",
+    "9. Tôi cảm thấy tự tin khi sử dụng hệ thống này.",
+    "10. Tôi phải học rất nhiều thứ trước khi bắt đầu dùng được hệ thống.",
+)
+
 
 def compute_sus_score(answers: list[int]) -> float:
     """Tính điểm System Usability Scale (Brooke, 1986) từ 10 câu trả lời thang 1..5."""
@@ -112,6 +125,7 @@ def _compute_session_metrics(session: dict, events: list[dict]) -> dict:
     task_starts_ms: dict[str, float] = {}
     task_totals_ms: dict[str, float] = {}
     failed_task_names: set[str] = set()
+    observed_error_entries: list[str] = []
 
     for ev in events:
         etype = ev["event_type"]
@@ -135,6 +149,10 @@ def _compute_session_metrics(session: dict, events: list[dict]) -> dict:
                 counts["voice_miss"] += 1
         elif etype in ("observed_error", "error"):
             counts["observed_error"] += 1
+            sec_str = f"{elapsed / 1000.0:.1f}s"
+            task_tag = f" | {tname}" if tname else ""
+            detail_txt = str(ev.get("detail") or "Lỗi quan sát").strip()
+            observed_error_entries.append(f"[{sec_str}{task_tag}] {detail_txt}")
         elif etype in counts:
             counts[etype] += 1
 
@@ -204,6 +222,7 @@ def _compute_session_metrics(session: dict, events: list[dict]) -> dict:
         "undo_count": counts["undo"],
         "auto_error_count": counts["auto_error"],
         "observed_error_count": counts["observed_error"],
+        "observed_error_details": "; ".join(observed_error_entries),
         "false_trigger_count": counts["false_trigger"],
         "false_triggers_per_min": false_triggers_per_min,
         "error_count": total_errors,
@@ -372,6 +391,10 @@ class StudyService:
                 "completion_rate_pct",
                 "sus_score",
                 "fatigue_score",
+                "observed_error_count",
+                "notes",
+                *(f"sus_q{i}" for i in range(1, 11)),
+                "observed_error_details",
                 "event_count",
                 "gesture_count",
                 "voice_count",
@@ -380,7 +403,6 @@ class StudyService:
                 "highlight_count",
                 "undo_count",
                 "auto_error_count",
-                "observed_error_count",
                 "false_trigger_count",
                 "false_triggers_per_min",
                 "error_count",
@@ -399,12 +421,17 @@ class StudyService:
                 "t4_sec",
                 "t5_sec",
                 "t6_sec",
-                "notes",
             ]
         )
         for row in self.list_sessions():
             started_iso = datetime.fromtimestamp(row["started_at"]).isoformat(timespec="seconds")
             opt = lambda val: val if val is not None else ""
+            raw_sus = row.get("sus_answers")
+            sus_cols = (
+                [raw_sus[i] if i < len(raw_sus) else "" for i in range(10)]
+                if isinstance(raw_sus, list)
+                else [""] * 10
+            )
             writer.writerow(
                 [
                     row["id"],
@@ -420,6 +447,10 @@ class StudyService:
                     opt(row["completion_rate"]),
                     opt(row["sus_score"]),
                     opt(row["fatigue_score"]),
+                    row["observed_error_count"],
+                    row["notes"],
+                    *sus_cols,
+                    row.get("observed_error_details", ""),
                     row["event_count"],
                     row["gesture_count"],
                     row["voice_count"],
@@ -428,7 +459,6 @@ class StudyService:
                     row["highlight_count"],
                     row["undo_count"],
                     row["auto_error_count"],
-                    row["observed_error_count"],
                     row["false_trigger_count"],
                     opt(row["false_triggers_per_min"]),
                     row["error_count"],
@@ -447,20 +477,72 @@ class StudyService:
                     opt(row["t4_sec"]),
                     opt(row["t5_sec"]),
                     opt(row["t6_sec"]),
-                    row["notes"],
                 ]
             )
         return buf.getvalue()
 
     def export_session_events_csv(self, study_id: int) -> str:
-        """Xuất dòng thời gian sự kiện chi tiết của một phiên thực nghiệm dạng CSV (UTF-8 BOM)."""
+        """Xuất báo cáo chi tiết 1 phiên (Tổng hợp + Chi tiết 10 câu SUS + Lỗi quan sát + Nhật ký sự kiện)."""
         session = self.db.get_study_session(study_id)
         if session is None:
             raise HTTPException(404, "Không tìm thấy phiên đánh giá.")
         events = self.db.list_study_events(study_id)
+        metrics = _compute_session_metrics(session, events)
+        opt = lambda val: val if val is not None else ""
+
         buf = io.StringIO(newline="")
         buf.write("\ufeff")
         writer = csv.writer(buf)
+
+        # 1. Tóm tắt dễ đọc ngay đầu file cho báo cáo
+        writer.writerow(["=== TỔNG HỢP PHIÊN ĐÁNH GIÁ ==="])
+        writer.writerow(["Chỉ số", "Giá trị", "Giải thích nhanh"])
+        writer.writerow(["Mã phiên (session_id)", study_id, "Số thứ tự phiên trong cơ sở dữ liệu"])
+        writer.writerow(["Người thử (participant_id)", session["participant_id"], "Mã ẩn danh người tham gia (P01..P10)"])
+        writer.writerow(["Điều kiện thử (condition)", session["condition"], "Chế độ cử chỉ hay chuột/phím baseline"])
+        writer.writerow(["Thời gian đo hoạt động (giây)", opt(metrics["duration_sec"]), "Tổng thời gian người thử thao tác (không tính lúc điền SUS)"])
+        writer.writerow(["Tác vụ hoàn thành", f"{metrics['completed_tasks']}/{metrics['total_tasks']}", "Số tác vụ đạt yêu cầu trên tổng số tác vụ"])
+        writer.writerow(["Điểm SUS (0-100)", opt(metrics["sus_score"]), "Điểm khả năng sử dụng chuẩn Brooke (1986), >= 68 là tốt"])
+        writer.writerow(["Mức mỏi tay (1-5)", opt(metrics["fatigue_score"]), "1 = rất thoải mái, 5 = rất mỏi tay (Gorilla Arm)"])
+        writer.writerow(["Số lỗi quan sát (Alt+E)", metrics["observed_error_count"], "Số lần người đo bấm ghi lỗi khi thấy cử chỉ bỏ sót/nhầm"])
+        writer.writerow(["Số lỗi tự động hệ thống", metrics["auto_error_count"], "Lỗi giọng nói không khớp hoặc lỗi kỹ thuật tự ghi"])
+        writer.writerow(["Số lần nhận nhầm (T6)", metrics["false_trigger_count"], "Số lần tự nhảy/cuộn ngoài ý muốn trong bài test chống chạm nhầm"])
+        writer.writerow(["FPS trung bình", opt(metrics["avg_fps"]), "Tốc độ khung hình xử lý webcam trung bình"])
+        writer.writerow(["Độ trễ cử chỉ trung bình (ms)", opt(metrics["avg_gesture_latency_ms"]), "Độ trễ từ lúc AI phát cử chỉ tới khi giao diện phản hồi"])
+        writer.writerow(["Nhận xét ngắn", session.get("notes") or "", "Ghi chú định tính của người thử"])
+        writer.writerow([])
+
+        # 2. Chi tiết phiếu trả lời 10 câu hỏi SUS
+        writer.writerow(["=== CHI TIẾT PHIẾU TRẢ LỜI SUS (10 CÂU) ==="])
+        raw_sus = session.get("sus_answers")
+        if isinstance(raw_sus, list) and len(raw_sus) == 10:
+            writer.writerow(["Câu", "Nội dung câu hỏi SUS", "Điểm người thử chọn (1-5)", "Điểm quy đổi (0-4)"])
+            for idx, label in enumerate(SUS_QUESTION_LABELS):
+                val = int(raw_sus[idx])
+                contrib = (val - 1) if idx % 2 == 0 else (5 - val)
+                writer.writerow([f"Q{idx + 1}", label, val, contrib])
+        else:
+            writer.writerow(["Trạng thái", "Phiên này chưa điền phiếu SUS trong ứng dụng (bỏ qua hoặc dùng Google Form ngoài)."])
+        writer.writerow([])
+
+        # 3. Chi tiết các lỗi quan sát đã ghi trong phiên
+        writer.writerow(["=== CHI TIẾT LỖI QUAN SÁT (BẤM GHI LỖI / ALT+E) ==="])
+        obs_events = [ev for ev in events if ev["event_type"] in ("observed_error", "error")]
+        if obs_events:
+            writer.writerow(["STT", "Thời điểm (giây)", "Tác vụ đang đo", "Mô tả lỗi"])
+            for idx, ev in enumerate(obs_events, start=1):
+                writer.writerow([
+                    idx,
+                    round(float(ev["elapsed_ms"] or 0.0) / 1000.0, 2),
+                    ev["task_name"] or "(Chưa chọn tác vụ)",
+                    ev["detail"] or "Lỗi quan sát",
+                ])
+        else:
+            writer.writerow(["Trạng thái", "Không có lỗi quan sát nào được ghi trong phiên này."])
+        writer.writerow([])
+
+        # 4. Dòng thời gian sự kiện kỹ thuật chi tiết (Raw Log)
+        writer.writerow(["=== NHẬT KÝ SỰ KIỆN KỸ THUẬT CHI TIẾT (RAW LOG) ==="])
         writer.writerow(
             [
                 "event_id",

@@ -346,14 +346,31 @@ def _rotate_hand_angle(hand: np.ndarray, angle_from_horizontal_deg: float) -> np
 def test_fist_lock_requires_upright_hand_angle_between_85_and_95_degrees():
     fist = make_pose("fist")
     assert MetaControlFSM.is_fist_pose(fist) is True
-    assert MetaControlFSM.is_fist_pose(_rotate_hand_angle(fist, 90.0)) is True
-    assert MetaControlFSM.is_fist_pose(_rotate_hand_angle(fist, 86.0)) is True
-    assert MetaControlFSM.is_fist_pose(_rotate_hand_angle(fist, 94.0)) is True
+    # Natural comfortable wrist angles (30°..150°) must all be accepted cleanly
+    for deg in (45.0, 65.0, 86.0, 90.0, 94.0, 118.0):
+        assert MetaControlFSM.is_fist_pose(_rotate_hand_angle(fist, deg)) is True, f"Natural fist at {deg}° should match"
 
-    # Tilted 45-degree scrolling/resting hand or 65-degree angled fist must NOT lock
-    assert MetaControlFSM.is_fist_pose(_rotate_hand_angle(fist, 45.0)) is False
-    assert MetaControlFSM.is_fist_pose(_rotate_hand_angle(fist, 65.0)) is False
-    assert MetaControlFSM.is_fist_pose(_rotate_hand_angle(fist, 118.0)) is False
+    # Drooping / upside-down hand pointing downward must NOT lock
+    assert MetaControlFSM.is_fist_pose(_rotate_hand_angle(fist, -45.0)) is False
+    assert MetaControlFSM.is_fist_pose(_rotate_hand_angle(fist, -90.0)) is False
+
+    # Open palm -> natural tilted fist locks smoothly and quickly (~0.45s)
+    fsm = MetaControlFSM(lock_dwell_seconds=0.70)
+    opened = create_dummy_hand(is_open=True)
+    tilted_fist = _rotate_hand_angle(fist, 65.0)
+    t = 0.0
+    for _ in range(8):
+        fsm.update(opened, t)
+        t += 1 / 30
+    locked_at = None
+    start_fist = t
+    for _ in range(30):
+        res = fsm.update(tilted_fist, t)
+        if res.changed and res.action == "LOCK":
+            locked_at = t - start_fist
+            break
+        t += 1 / 30
+    assert locked_at is not None and locked_at <= 0.55, f"Expected snappy open->fist lock, got {locked_at}"
 
     samples_path = Path(__file__).resolve().parent / "meta_pose_samples.json"
     samples = json.loads(samples_path.read_text(encoding="utf-8"))
@@ -363,3 +380,34 @@ def test_fist_lock_requires_upright_hand_angle_between_85_and_95_degrees():
             np.asarray(fist_sample["landmarks"], dtype=np.float32),
             aspect=float(fist_sample.get("aspect", 1.0)),
         ) is True
+
+
+def test_voice_call_phone_pose_natural_orientations_and_disjointness():
+    voice = make_pose("voice_call")
+    # Phone-to-ear pose is rotation-invariant across natural tilted orientations.
+    for deg in (-90.0, -70.0, -45.0, 0.0, 45.0, 70.0):
+        assert MetaControlFSM.is_voice_call_pose(_rotate_hand_angle(voice, deg)) is True
+
+    # Extending the pinky naturally relaxes the shared ring-finger extensor slightly (~1.12x PIP).
+    relaxed_ring = voice.copy()
+    wrist = relaxed_ring[0]
+    relaxed_ring[16] = wrist + 1.12 * (relaxed_ring[14] - wrist)
+    assert MetaControlFSM.is_voice_call_pose(relaxed_ring) is True
+
+    # Must stay disjoint from non-voice poses and recorded samples.
+    for non_voice in (
+        make_pose("fist"),
+        make_pose("thumbs_up"),
+        make_pose("pinch_closed"),
+        create_dummy_hand(is_open=True),
+        create_mock_hand(),
+    ):
+        assert MetaControlFSM.is_voice_call_pose(non_voice) is False
+
+    samples_path = Path(__file__).resolve().parent / "meta_pose_samples.json"
+    samples = json.loads(samples_path.read_text(encoding="utf-8"))
+    for item in samples.values():
+        assert MetaControlFSM.is_voice_call_pose(
+            np.asarray(item["landmarks"], dtype=np.float32),
+            aspect=float(item.get("aspect", 1.0)),
+        ) is False

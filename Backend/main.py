@@ -4,6 +4,7 @@ from uuid import UUID
 from typing import Literal
 import asyncio
 import mimetypes
+import os
 import time
 import httpx
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
@@ -11,6 +12,8 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse, Res
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from .service import CameraService
+from .camera.edge_session import EdgeLandmarkSession, EdgeSessionRegistry
+from .camera.runtime import is_local_camera_available
 from .auth import AuthService
 from .database import Database
 from .documents import DocumentService
@@ -29,6 +32,11 @@ from .voice import (
 
 ROOT = Path(__file__).resolve().parent.parent
 SESSION_COOKIE_NAME = "hmi_session"
+
+
+def is_cloud_deployment() -> bool:
+    """Xác định backend đang chạy ở chế độ Cloud Public (Render / Edge-only)."""
+    return os.environ.get("HMI_DEPLOYMENT_MODE", "").strip().lower() == "cloud" or bool(os.environ.get("RENDER"))
 FAVICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <defs>
     <linearGradient id="g-bg" x1="8" y1="6" x2="58" y2="58" gradientUnits="userSpaceOnUse">
@@ -170,7 +178,9 @@ class StudyFinishRequest(BaseModel):
 
 def create_app(service=None, voice_service=None, db=None):
     load_local_env(ROOT)
+    has_custom_service = service is not None
     camera = service or CameraService()
+    edge_sessions = EdgeSessionRegistry()
     voice = voice_service or VoiceService()
     database = db or Database()
     auth = AuthService(database)
@@ -194,6 +204,7 @@ def create_app(service=None, voice_service=None, db=None):
 
     app = FastAPI(title="Gesture Slide HCI", lifespan=lifespan)
     app.state.camera = camera
+    app.state.edge_sessions = edge_sessions
     app.state.voice = voice
     app.state.db = database
     app.state.auth = auth
@@ -211,17 +222,39 @@ def create_app(service=None, voice_service=None, db=None):
 
     @app.middleware("http")
     async def local_api_only(request: Request, call_next):
-        # Camera vật lý local: không cho một trang web khác gọi lệnh thay đổi trạng thái hoặc bật camera.
-        host = request.url.hostname
-        if host not in ("127.0.0.1", "localhost", "::1", "testserver"):
-            return JSONResponse({"detail": "Chỉ sử dụng ứng dụng qua localhost."}, status_code=403)
+        cloud = is_cloud_deployment()
+        host = (request.url.hostname or "").lower()
+        if not cloud:
+            # Camera vật lý local: không cho một trang web khác gọi lệnh thay đổi trạng thái hoặc bật camera.
+            if host not in ("127.0.0.1", "localhost", "::1", "testserver"):
+                return JSONResponse({"detail": "Chỉ sử dụng ứng dụng qua localhost."}, status_code=403)
+        else:
+            allowed_raw = os.environ.get("HMI_ALLOWED_HOSTS", "").strip()
+            if allowed_raw and allowed_raw != "*":
+                allowed_hosts = {"127.0.0.1", "localhost", "::1", "testserver"}
+                for item in allowed_raw.split(","):
+                    if item.strip():
+                        allowed_hosts.add(item.strip().lower())
+                render_host = os.environ.get("RENDER_EXTERNAL_HOSTNAME", "").strip().lower()
+                if render_host:
+                    allowed_hosts.add(render_host)
+                if host not in allowed_hosts:
+                    return JSONResponse({"detail": "Host không hợp lệ."}, status_code=403)
+
         if request.url.path.startswith("/api/") and request.method in ("POST", "PUT", "PATCH", "DELETE"):
             origin = request.headers.get("origin")
-            if origin and origin != f"{request.url.scheme}://{request.headers.get('host')}":
+            host_hdr = request.headers.get("host")
+            fwd_proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+            allowed_origins = {f"{request.url.scheme}://{host_hdr}"}
+            if fwd_proto in ("http", "https"):
+                allowed_origins.add(f"{fwd_proto}://{host_hdr}")
+            if origin and origin not in allowed_origins:
                 return JSONResponse({"detail": "Origin không hợp lệ."}, status_code=403)
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
-        if request.url.path.startswith("/api/") or request.url.path == "/":
+        if request.url.path == "/api/models/hand_landmarker.task":
+            response.headers.setdefault("Cache-Control", "public, max-age=86400")
+        elif request.url.path.startswith("/api/") or request.url.path == "/":
             response.headers["Cache-Control"] = "no-store"
         elif request.url.path.startswith("/static/") and not request.url.path.startswith("/static/vendor/"):
             response.headers["Cache-Control"] = "no-cache"
@@ -241,7 +274,27 @@ def create_app(service=None, voice_service=None, db=None):
 
     @app.get("/api/health")
     def health():
-        return {"ok": True, "mode": "local-camera", "model_ready": (ROOT / "AI/models/hand_landmarker.task").is_file()}
+        local_avail = is_local_camera_available()
+        return {
+            "ok": True,
+            "mode": "cloud-edge" if is_cloud_deployment() else "hybrid-local",
+            "local_camera_available": local_avail,
+            "edge_camera_available": True,
+            "default_camera_mode": "browser",
+            "active_edge_sessions": edge_sessions.active_count(),
+            "model_ready": (ROOT / "AI/models/hand_landmarker.task").is_file(),
+        }
+
+    @app.get("/api/models/hand_landmarker.task")
+    def hand_landmarker_model():
+        model_file = ROOT / "AI" / "models" / "hand_landmarker.task"
+        if not model_file.is_file():
+            raise HTTPException(404, "Thiếu file model hand_landmarker.task.")
+        return FileResponse(
+            path=model_file,
+            media_type="application/octet-stream",
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
 
     @app.post("/api/auth/register", status_code=201)
     def register(body: RegisterRequest):
@@ -249,15 +302,18 @@ def create_app(service=None, voice_service=None, db=None):
         return {"user": user}
 
     @app.post("/api/auth/login")
-    def login(body: LoginRequest, response: Response):
+    def login(body: LoginRequest, request: Request, response: Response):
         result = auth.login(body.username, body.password, remember_me=body.remember_me)
         max_age = int(result["ttl_seconds"]) if result["remember_me"] else None
+        fwd_proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+        effective_https = (fwd_proto == "https") or (request.url.scheme == "https")
         response.set_cookie(
             key=SESSION_COOKIE_NAME,
             value=result["token"],
             max_age=max_age,
             httponly=True,
             samesite="lax",
+            secure=(is_cloud_deployment() and effective_https),
             path="/",
         )
         return {"user": result["user"], "remember_me": result["remember_me"]}
@@ -269,6 +325,7 @@ def create_app(service=None, voice_service=None, db=None):
         auth.logout(token)
         if user is not None:
             await camera.reset_preferences_for_user(user["id"])
+            edge_sessions.reset_preferences_for_user(user["id"])
         response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
         return {"ok": True}
 
@@ -288,12 +345,15 @@ def create_app(service=None, voice_service=None, db=None):
         raw_updates = body.model_dump(exclude_unset=True)
         updated = preferences.update_for_user(user["id"], raw_updates)
         await camera.apply_preferences_for_user(user["id"], updated)
+        edge_sessions.apply_preferences_for_user(user["id"], updated)
         if raw_updates.get("clear_calibration") or (
             "calibration_profile" in raw_updates and raw_updates["calibration_profile"] is None
         ):
             await camera.apply_calibration_for_user(user["id"], None, clear=True)
+            edge_sessions.apply_calibration_for_user(user["id"], None, clear=True)
         elif isinstance(raw_updates.get("calibration_profile"), dict):
             await camera.apply_calibration_for_user(user["id"], updated.get("calibration_profile"))
+            edge_sessions.apply_calibration_for_user(user["id"], updated.get("calibration_profile"))
         return updated
 
     @app.post("/api/me/preferences/reset")
@@ -302,6 +362,8 @@ def create_app(service=None, voice_service=None, db=None):
         reset_prefs = preferences.reset_for_user(user["id"])
         await camera.apply_preferences_for_user(user["id"], reset_prefs)
         await camera.apply_calibration_for_user(user["id"], None, clear=True)
+        edge_sessions.apply_preferences_for_user(user["id"], reset_prefs)
+        edge_sessions.apply_calibration_for_user(user["id"], None, clear=True)
         return reset_prefs
 
     @app.get("/api/me/documents")
@@ -495,6 +557,11 @@ def create_app(service=None, voice_service=None, db=None):
 
     @app.post("/api/camera/start")
     async def start(body: StartRequest, request: Request):
+        if not has_custom_service and not is_local_camera_available():
+            raise HTTPException(
+                status_code=400,
+                detail="Chế độ Camera Local không khả dụng trên máy chủ đám mây. Hãy dùng Camera trình duyệt (WebGL GPU).",
+            )
         user = current_user(request)
         user_id = user["id"] if user else None
         user_prefs = preferences.get_for_user(user_id)
@@ -602,6 +669,119 @@ def create_app(service=None, voice_service=None, db=None):
             pass
         finally:
             unsubscribe()
+
+    @app.websocket("/ws/edge-gesture")
+    async def edge_gesture_ws(websocket: WebSocket):
+        origin = websocket.headers.get("origin")
+        host_hdr = websocket.headers.get("host", "")
+        fwd_proto = (websocket.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+        allowed_ws_origins = {f"http://{host_hdr}", f"https://{host_hdr}"}
+        if fwd_proto in ("http", "https"):
+            allowed_ws_origins.add(f"{fwd_proto}://{host_hdr}")
+        if origin and host_hdr and origin not in allowed_ws_origins:
+            await websocket.close(code=4003, reason="Origin không hợp lệ.")
+            return
+
+        await websocket.accept()
+        user = auth.get_current_user(websocket.cookies.get(SESSION_COOKIE_NAME))
+        user_id = user["id"] if user else None
+        user_prefs = preferences.get_for_user(user_id)
+        session = EdgeLandmarkSession(user_id=user_id, preferences=user_prefs)
+        edge_sessions.register(session)
+
+        last_status_at = 0.0
+        last_sig = None
+        try:
+            await websocket.send_json({
+                "type": "READY",
+                "session_id": session.session_id,
+                "status": session.snapshot(),
+            })
+            while True:
+                msg = await websocket.receive_json()
+                if not isinstance(msg, dict):
+                    continue
+                msg_type = str(msg.get("type") or "")
+                req_id = msg.get("req_id")
+
+                if msg_type == "landmarks":
+                    frame_seq = msg.get("frame_seq")
+                    local_note = bool(msg.get("local_note"))
+                    events, hud, _ = session.process_frame(
+                        msg.get("hands"),
+                        msg.get("timestamp_ms", 0.0),
+                        msg.get("aspect", 4.0 / 3.0),
+                        msg.get("processing_ms", 0.0),
+                        include_snapshot=False,
+                    )
+                    for ev in events:
+                        if local_note and ev.get("type") == "NOTE":
+                            continue
+                        await websocket.send_json(ev)
+                    now_m = time.monotonic()
+                    sig = session.quick_state_sig()
+                    if sig != last_sig or (now_m - last_status_at) >= 0.25:
+                        last_sig = sig
+                        last_status_at = now_m
+                        status_msg = {
+                            "type": "STATUS",
+                            "status": session.snapshot(compact=True),
+                            "hud": hud,
+                        }
+                        if frame_seq is not None:
+                            status_msg["frame_seq"] = frame_seq
+                        await websocket.send_json(status_msg)
+                    elif frame_seq is not None:
+                        await websocket.send_json({"type": "FRAME_ACK", "frame_seq": frame_seq})
+                    continue
+
+                events: list[dict] = []
+                if msg_type == "set_interaction":
+                    mode = str(msg.get("mode") or "")
+                    context = str(msg.get("context") or "")
+                    revision = int(msg.get("revision") or 0)
+                    if mode in ("read", "note") and context and revision >= 1:
+                        snap, events = session.set_interaction(mode, context, revision)
+                    else:
+                        snap = session.snapshot()
+                elif msg_type == "set_lock":
+                    snap, events = session.set_locked(bool(msg.get("locked")))
+                elif msg_type == "set_handedness":
+                    hand = str(msg.get("handedness") or "").strip().lower()
+                    if hand in ("right", "left", "auto"):
+                        snap, events = session.set_handedness(hand)
+                    else:
+                        snap = session.snapshot()
+                elif msg_type == "apply_preferences":
+                    raw_prefs = msg.get("preferences")
+                    clean = preferences.validate_updates(raw_prefs) if isinstance(raw_prefs, dict) else {}
+                    snap, events = session.apply_preferences({**session.runtime.active_preferences, **clean})
+                elif msg_type == "calibration_start":
+                    snap, events = session.start_calibration()
+                elif msg_type == "calibration_cancel":
+                    snap, events = session.cancel_calibration()
+                elif msg_type == "calibration_profile":
+                    raw_prof = msg.get("profile")
+                    if isinstance(raw_prof, dict):
+                        snap, events = session.apply_calibration_profile(raw_prof)
+                    else:
+                        snap = session.snapshot()
+                elif msg_type == "calibration_reset":
+                    snap, events = session.reset_calibration()
+                elif msg_type == "ping":
+                    snap = session.snapshot()
+                else:
+                    continue
+
+                for ev in events:
+                    await websocket.send_json(ev)
+                await websocket.send_json({"type": "ACK", "req_id": req_id, "status": snap})
+        except WebSocketDisconnect:
+            pass
+        except Exception:
+            pass
+        finally:
+            edge_sessions.unregister(session.session_id)
 
     app.mount("/static", StaticFiles(directory=ROOT / "Frontend"), name="static")
     return app

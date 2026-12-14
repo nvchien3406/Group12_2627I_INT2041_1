@@ -1,3 +1,5 @@
+import {BrowserCameraClient} from "./browser_camera_client.js?v=hci-26";
+
 async function request(url, method = "GET", body = null) {
   const response = await fetch(url, {
     method,
@@ -34,15 +36,16 @@ export class CameraClient {
     this.onNote = onNote;
     this.onMeta = onMeta;
     this.onCalibration = onCalibration;
-    this.mode = 'read';
-    this.context = '';
-    this.controlReady = true;
+    this.engine = "local";
+    this._localMode = 'read';
+    this._localContext = '';
+    this._localControlReady = true;
     this.modeRevision = 0;
     this.lastNoteSequence = 0;
-    this.lastMetaSequence = 0;
+    this._localLastMetaSequence = 0;
     this.lastCalibrationSequence = 0;
     this.clientId = crypto.randomUUID();
-    this.sessionId = null;
+    this._localSessionId = null;
     this.generation = 0;
     this.timer = this.heartbeatTimer = null;
     this.ws = null;
@@ -50,6 +53,73 @@ export class CameraClient {
     this.lastScrollSequence = 0;
     this.reconnectTimer = null;
     this.stopping = false;
+    this.browserClient = new BrowserCameraClient(
+      onStatus,
+      onError,
+      onGesture,
+      onScroll,
+      onStreamReset,
+      onNote,
+      onMeta,
+      onCalibration,
+    );
+  }
+
+  get sessionId() {
+    return this.engine === "browser" ? this.browserClient.sessionId : this._localSessionId;
+  }
+  set sessionId(val) {
+    if (this.engine === "browser") this.browserClient.sessionId = val;
+    else this._localSessionId = val;
+  }
+
+  get mode() {
+    return this.engine === "browser" ? this.browserClient.mode : this._localMode;
+  }
+  set mode(val) {
+    if (this.engine === "browser") this.browserClient.mode = val;
+    else this._localMode = val;
+  }
+
+  get context() {
+    return this.engine === "browser" ? this.browserClient.context : this._localContext;
+  }
+  set context(val) {
+    if (this.engine === "browser") this.browserClient.context = val;
+    else this._localContext = val;
+  }
+
+  get controlReady() {
+    return this.engine === "browser" ? this.browserClient.controlReady : this._localControlReady;
+  }
+  set controlReady(val) {
+    if (this.engine === "browser") this.browserClient.controlReady = val;
+    else this._localControlReady = val;
+  }
+
+  get lastMetaSequence() {
+    return this.engine === "browser" ? this.browserClient.lastMetaSequence : this._localLastMetaSequence;
+  }
+  set lastMetaSequence(val) {
+    if (this.engine === "browser") this.browserClient.lastMetaSequence = val;
+    else this._localLastMetaSequence = val;
+  }
+
+  setEngine(engine) {
+    this.engine = engine === "browser" ? "browser" : "local";
+    return this.engine;
+  }
+
+  getEngine() {
+    return this.engine;
+  }
+
+  setPreviewCanvases(primaryCanvas, secondaryCanvas = null) {
+    this.browserClient.setPreviewCanvases(primaryCanvas, secondaryCanvas);
+  }
+
+  async listBrowserDevices() {
+    return this.browserClient.listVideoDevices();
   }
 
   clearTimers() {
@@ -125,6 +195,9 @@ export class CameraClient {
   }
 
   async start(cameraIndex, handedness = null) {
+    if (this.engine === "browser") {
+      return this.browserClient.start(cameraIndex, handedness);
+    }
     const payload = {
       client_id: this.clientId,
       camera_index: cameraIndex,
@@ -151,6 +224,9 @@ export class CameraClient {
   }
 
   async setInteraction(mode, context = crypto.randomUUID()) {
+    if (this.engine === "browser") {
+      return this.browserClient.setInteraction(mode, context);
+    }
     this.mode = mode;
     this.context = context;
     this.controlReady = false;
@@ -166,6 +242,7 @@ export class CameraClient {
   }
 
   async setLock(locked) {
+    if (this.engine === "browser") return this.browserClient.setLock(locked);
     if (!this.sessionId) return null;
     const data = await request(`/api/camera/${this.sessionId}/lock`, 'POST', {locked: !!locked});
     this.onStatus(data);
@@ -173,6 +250,7 @@ export class CameraClient {
   }
 
   async applyPreferences(preferences) {
+    if (this.engine === "browser") return this.browserClient.applyPreferences(preferences);
     if (!this.sessionId || !preferences) return null;
     const data = await request(`/api/camera/${this.sessionId}/preferences`, 'POST', preferences);
     this.onStatus(data);
@@ -180,6 +258,7 @@ export class CameraClient {
   }
 
   async setHandedness(handedness) {
+    if (this.engine === "browser") return this.browserClient.setHandedness(handedness);
     if (!this.sessionId) return null;
     const data = await request(`/api/camera/${this.sessionId}/handedness`, 'POST', {handedness});
     this.onStatus(data);
@@ -187,6 +266,7 @@ export class CameraClient {
   }
 
   async startCalibration() {
+    if (this.engine === "browser") return this.browserClient.startCalibration();
     if (!this.sessionId) return null;
     const data = await request(`/api/camera/${this.sessionId}/calibration/start`, 'POST');
     this.onStatus(data);
@@ -194,6 +274,7 @@ export class CameraClient {
   }
 
   async cancelCalibration() {
+    if (this.engine === "browser") return this.browserClient.cancelCalibration();
     if (!this.sessionId) return null;
     const data = await request(`/api/camera/${this.sessionId}/calibration/cancel`, 'POST');
     this.onStatus(data);
@@ -201,6 +282,7 @@ export class CameraClient {
   }
 
   async applyCalibrationProfile(profile) {
+    if (this.engine === "browser") return this.browserClient.applyCalibrationProfile(profile);
     if (!this.sessionId || !profile) return null;
     const data = await request(`/api/camera/${this.sessionId}/calibration/profile`, 'POST', profile);
     this.onStatus(data);
@@ -208,6 +290,7 @@ export class CameraClient {
   }
 
   async resetCalibration() {
+    if (this.engine === "browser") return this.browserClient.resetCalibration();
     if (!this.sessionId) return null;
     const data = await request(`/api/camera/${this.sessionId}/calibration/reset`, 'POST');
     this.onStatus(data);
@@ -215,6 +298,10 @@ export class CameraClient {
   }
 
   pingHeartbeat() {
+    if (this.engine === "browser") {
+      this.browserClient.pingHeartbeat();
+      return;
+    }
     const session = this.sessionId;
     if (session) request(`/api/camera/${session}/heartbeat`, "POST").catch(() => {});
   }
@@ -264,7 +351,7 @@ export class CameraClient {
           return;
         }
       }
-      if (generation === this.generation) this.timer = setTimeout(poll, 400);
+      if (generation === this.generation) this.timer = setTimeout(poll, 850);
     };
 
     this.timer = setTimeout(poll, 200);
@@ -274,6 +361,9 @@ export class CameraClient {
   }
 
   async stop() {
+    if (this.engine === "browser") {
+      return this.browserClient.stop();
+    }
     if (!this.sessionId || this.stopping) return;
     const session = this.sessionId;
     this.stopping = true;
@@ -302,6 +392,10 @@ export class CameraClient {
   }
 
   beaconStop() {
+    if (this.engine === "browser") {
+      this.browserClient.beaconStop();
+      return;
+    }
     const session = this.sessionId;
     this.stopping = false;
     this.generation++;

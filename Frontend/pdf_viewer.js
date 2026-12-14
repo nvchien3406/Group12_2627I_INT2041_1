@@ -1,4 +1,5 @@
 import * as pdfjs from "/static/vendor/pdfjs/build/pdf.mjs";
+import {convertPptxToPdf, isPptxFile, isLegacyPptFile} from "./pptx_importer.js?v=hci-26";
 pdfjs.GlobalWorkerOptions.workerSrc = "/static/vendor/pdfjs/build/pdf.worker.mjs";
 
 function stripDiacritics(text) {
@@ -61,6 +62,7 @@ export class PdfViewer {
     this.documentId = null;
     this.pageEntries = new Map();
     this.pageTextCache = new Map();
+    this.embeddedSlideText = new Map();
     this.searchResults = [];
     this.searchIndex = -1;
     this.searchQuery = "";
@@ -83,6 +85,7 @@ export class PdfViewer {
     this.onPageRendered = null;
     this.onPageUnmounted = null;
     this.onPageChange = null;
+    this.onImportProgress = null;
 
     this.stage.addEventListener("scroll", () => this._onScroll(), {passive: true});
     for (const ev of ["wheel", "pointerdown", "touchstart"]) {
@@ -114,6 +117,7 @@ export class PdfViewer {
     }
     this.pageEntries.clear();
     this.pageTextCache.clear();
+    this.embeddedSlideText.clear();
     this.searchResults = [];
     this.searchIndex = -1;
     this.searchQuery = "";
@@ -162,20 +166,50 @@ export class PdfViewer {
       if (generation !== this.generation) return;
       this.document = document;
       this.totalPages = document.numPages;
+      try {
+        const attachments = await document.getAttachments?.();
+        const metaFile = attachments?.["gesture_slide_text.json"];
+        if (metaFile?.content) {
+          const parsed = JSON.parse(new TextDecoder().decode(metaFile.content));
+          for (const item of parsed?.slides || []) {
+            if (Number.isInteger(item?.page) && item.page >= 1) {
+              this.embeddedSlideText.set(item.page, item);
+            }
+          }
+        }
+      } catch (_) {}
       const startPage = Math.min(Math.max(1, Number(initialPage) || 1), this.totalPages);
       this.currentPage = startPage;
       this.onDocument?.({documentId: this.documentId, pageCount: this.totalPages});
       await this.buildLayout(startPage, 0);
     } catch (error) {
       await this.close();
-      throw new Error(needsPassword ? "PDF có mật khẩu. Hệ thống cần bản PDF không khóa." : `Không đọc được PDF: ${error.message}`);
+      throw new Error(needsPassword ? "PDF có mật khẩu. Hệ thống cần bản PDF không khóa." : `Không đọc được tài liệu: ${error.message}`);
     }
   }
 
   async open(file) {
-    if (!file.name.toLowerCase().endsWith(".pdf")) throw new Error("Hãy chọn file có đuôi .pdf.");
-    if (file.size === 0 || file.size > 50 * 1024 * 1024) throw new Error("PDF phải có dữ liệu và không lớn hơn 50 MB.");
+    if (!file) throw new Error("Hãy chọn file PDF (.pdf) hoặc PowerPoint (.pptx).");
+    if (file.size === 0 || file.size > 50 * 1024 * 1024) {
+      throw new Error("Tệp phải có dữ liệu và không lớn hơn 50 MB.");
+    }
     const bytes = new Uint8Array(await file.arrayBuffer());
+    if (isLegacyPptFile(file, bytes)) {
+      throw new Error("Định dạng .ppt đời cũ chưa hỗ trợ trực tiếp. Hãy mở trong PowerPoint và lưu thành .pptx hoặc .pdf.");
+    }
+    if (isPptxFile(file)) {
+      this.onImportProgress?.("Đang đọc slide PowerPoint…");
+      const {pdfBytes} = await convertPptxToPdf(bytes, {
+        onProgress: info => {
+          if (info?.message) this.onImportProgress?.(info.message);
+        },
+      });
+      await this.openBytes(pdfBytes);
+      return;
+    }
+    if (!file.name.toLowerCase().endsWith(".pdf")) {
+      throw new Error("Hãy chọn file PDF (.pdf) hoặc PowerPoint (.pptx).");
+    }
     await this.openBytes(bytes);
   }
 
@@ -352,6 +386,16 @@ export class PdfViewer {
         const textContent = await page.getTextContent();
         textLines = extractTextLines(textContent, viewport);
       } catch (_) {}
+      if (!textLines.length && this.embeddedSlideText.has(number)) {
+        const meta = this.embeddedSlideText.get(number);
+        textLines = (meta?.lines || []).map(l => ({
+          vyCenter: Number(l.yRatio || 0.5) * viewport.height,
+          vHeight: Math.max(8, Number(l.heightRatio || 0.04) * viewport.height),
+          vxMin: Number(l.xMinRatio || 0.08) * viewport.width,
+          vxMax: Number(l.xMaxRatio || 0.88) * viewport.width,
+          count: 1,
+        }));
+      }
 
       entry.canvas = canvas;
       entry.textLines = textLines;
@@ -570,6 +614,22 @@ export class PdfViewer {
       }
     }
     for (const line of lines) line.norm = stripDiacritics(line.text);
+    if (!lines.length && this.embeddedSlideText.has(number)) {
+      const meta = this.embeddedSlideText.get(number);
+      const slideLines = (meta?.lines || [])
+        .filter(l => l?.text && String(l.text).trim())
+        .map(l => ({
+          text: String(l.text).trim(),
+          yRatio: Math.max(0.02, Math.min(0.96, Number(l.yRatio) || 0.25)),
+          norm: stripDiacritics(l.text),
+        }));
+      const full = slideLines.length
+        ? slideLines.map(l => l.text).join("\n")
+        : String(meta?.fullText || "").trim();
+      const info = {fullText: full, normFull: stripDiacritics(full), lines: slideLines};
+      this.pageTextCache.set(number, info);
+      return info;
+    }
     const fullText = lines.map(l => l.text).join("\n");
     const info = {fullText, normFull: stripDiacritics(fullText), lines};
     this.pageTextCache.set(number, info);

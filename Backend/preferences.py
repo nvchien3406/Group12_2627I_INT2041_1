@@ -7,16 +7,16 @@ VALID_THEMES = ("dark", "light")
 VALID_SUMMARY_DOCKS = ("right", "bottom")
 
 GESTURE_PRESETS = {
-    "near_desk": {"scroll_gain": 2400.0, "scroll_deadzone": 0.0010, "swipe_min_dx": 0.80, "pinch_on": 0.28},
-    "balanced": {"scroll_gain": 3000.0, "scroll_deadzone": 0.0012, "swipe_min_dx": 0.90, "pinch_on": 0.28},
-    "far_stage": {"scroll_gain": 4400.0, "scroll_deadzone": 0.0014, "swipe_min_dx": 0.72, "pinch_on": 0.30},
-    "steady_hand": {"scroll_gain": 2200.0, "scroll_deadzone": 0.0028, "swipe_min_dx": 1.15, "pinch_on": 0.24},
+    "near_desk": {"scroll_gain": 2400.0, "scroll_deadzone": 0.0010, "swipe_min_dx": 0.52, "pinch_on": 0.28},
+    "balanced": {"scroll_gain": 3000.0, "scroll_deadzone": 0.0012, "swipe_min_dx": 0.58, "pinch_on": 0.28},
+    "far_stage": {"scroll_gain": 4400.0, "scroll_deadzone": 0.0014, "swipe_min_dx": 0.48, "pinch_on": 0.30},
+    "steady_hand": {"scroll_gain": 2200.0, "scroll_deadzone": 0.0028, "swipe_min_dx": 0.78, "pinch_on": 0.24},
 }
 
 PREFERENCE_BOUNDS = {
     "scroll_gain": (500.0, 8000.0),
     "scroll_deadzone": (0.0002, 0.01),
-    "swipe_min_dx": (0.40, 1.80),
+    "swipe_min_dx": (0.35, 1.80),
     "pinch_on": (0.12, 0.40),
 }
 

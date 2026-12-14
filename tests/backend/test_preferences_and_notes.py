@@ -894,6 +894,9 @@ def test_study_telemetry_api_and_csv_exports():
                     "avg_voice_stt_ms",
                     "voice_success_rate_pct",
                     "t6_sec",
+                    "sus_q1",
+                    "sus_q10",
+                    "observed_error_details",
                 ):
                     assert col in text_all, f"Missing CSV column: {col}"
                 assert "P01,gesture_calibrated,1," in text_all
@@ -902,6 +905,10 @@ def test_study_telemetry_api_and_csv_exports():
                 csv_one = await client.get(f"/api/study/sessions/{study_id}/export.csv")
                 assert csv_one.status_code == 200
                 text_one = csv_one.body.decode("utf-8")
+                assert "TỔNG HỢP PHIÊN ĐÁNH GIÁ" in text_one
+                assert "CHI TIẾT PHIẾU TRẢ LỜI SUS (10 CÂU)" in text_one
+                assert "Q1," in text_one and "Q10," in text_one
+                assert "CHI TIẾT LỖI QUAN SÁT" in text_one
                 assert "event_id,session_id,participant_id" in text_one
                 assert "T6_midas_touch" in text_one
 

@@ -14,7 +14,7 @@ class KinematicSample:
 class HandKinematics:
     """Theo dõi lịch sử chuyển động và trích xuất các đặc trưng động học chuẩn hóa (Scale-Invariant)."""
 
-    def __init__(self, window_seconds: float = 0.38, max_samples: int = 30):
+    def __init__(self, window_seconds: float = 0.55, max_samples: int = 45):
         self.window_seconds = window_seconds
         self.history: deque[KinematicSample] = deque(maxlen=max_samples)
 
@@ -48,24 +48,11 @@ class HandKinematics:
 
         return sample
 
-    def analyze_swipe(self) -> tuple[float, float | None, float, bool]:
-        """Phân tích chuyển động lướt (Swipe) trong cửa sổ thời gian gần nhất.
-
-        Trả về:
-            dx_norm: Quãng đường di chuyển ngang chuẩn hóa theo L_palm (>0: sang phải, <0: sang trái)
-            vx_norm: Vận tốc ngang chuẩn hóa (palms / giây)
-            duration: Khoảng thời gian di chuyển (giây)
-            is_valid_swipe: Đạt các tiêu chuẩn động học nghiêm ngặt về hướng và tính đơn điệu
-        """
-        if len(self.history) < 2:
-            return 0.0, None, 0.0, False
-
-        oldest = self.history[0]
-        newest = self.history[-1]
-
+    def _evaluate_span(self, samples: list[KinematicSample], start_idx: int) -> tuple[float, float | None, float, bool]:
+        oldest = samples[start_idx]
+        newest = samples[-1]
         dt = newest.timestamp - oldest.timestamp
-        # Cú quẹt chuẩn diễn ra trong khoảng 0.05s - 0.38s
-        if dt < 0.05 or dt > self.window_seconds:
+        if dt < 0.045 or dt > self.window_seconds:
             return 0.0, None, dt, False
 
         dx = newest.center_x - oldest.center_x
@@ -79,24 +66,47 @@ class HandKinematics:
         abs_dx = abs(dx)
         abs_dy = abs(dy)
 
-        # 1. Tiêu chí phương ngang áp đảo phương dọc: |dx| >= 1.7 * |dy| (góc lệch <= 30 độ)
-        if abs_dx < 0.04 or (abs_dx < 1.7 * abs_dy):
+        # 1. Phương ngang chiếm ưu thế tự nhiên: |dx| >= 1.25 * |dy| (chịu vòng cung cổ tay nhẹ ~38°)
+        if abs_dx < 0.03 or (abs_dx < 1.25 * abs_dy):
             return dx_norm, vx_norm, dt, False
 
-        # 2. Loại bỏ động tác hạ tay xuống bàn: nếu tay di chuyển xuống dưới quá nhiều
-        if dy_norm > 0.30:
+        # 2. Loại bỏ động tác hạ tay xuống bàn nhưng cho phép đường lướt tay cong nhẹ tự nhiên
+        if dy_norm > 0.42:
             return dx_norm, vx_norm, dt, False
 
-        # 3. Tiêu chí tính đơn điệu (Monotonicity): không có nhiều bước quay đầu ngược chiều
-        # Tránh việc khua tay qua lại, vẫy chào hoặc cử động ngẫu nhiên khi nói chuyện
-        samples = list(self.history)
-        steps = [samples[i + 1].center_x - samples[i].center_x for i in range(len(samples) - 1)]
+        # 3. Tính đơn điệu mềm mại: chịu rung nhẹ của MediaPipe ở đầu/cuối cú quẹt
+        steps = [samples[i + 1].center_x - samples[i].center_x for i in range(start_idx, len(samples) - 1)]
         if not steps:
             return dx_norm, vx_norm, dt, False
 
-        # Đếm các bước đi ngược hướng quá 0.5% khung hình
-        reverse_steps = sum(1 for s in steps if (s < -0.005 if dx > 0 else s > 0.005))
-        if reverse_steps / len(steps) > 0.25:
+        reverse_steps = sum(1 for s in steps if (s < -0.008 if dx > 0 else s > 0.008))
+        if reverse_steps / len(steps) > 0.32:
             return dx_norm, vx_norm, dt, False
 
         return dx_norm, vx_norm, dt, True
+
+    def analyze_swipe(self) -> tuple[float, float | None, float, bool]:
+        """Phân tích chuyển động lướt (Swipe) trong cửa sổ thời gian gần nhất.
+
+        Tự quét cửa sổ con tốt nhất kết thúc tại frame hiện tại để đoạn dừng nghỉ
+        trước cú quẹt không làm giảm vận tốc hoặc hỏng tính đơn điệu.
+        """
+        if len(self.history) < 2:
+            return 0.0, None, 0.0, False
+
+        samples = list(self.history)
+        best_valid: tuple[float, float | None, float, bool] | None = None
+        fallback = self._evaluate_span(samples, 0)
+
+        for start_idx in range(len(samples) - 1):
+            cand = self._evaluate_span(samples, start_idx)
+            if cand[3] and cand[1] is not None:
+                if best_valid is None:
+                    best_valid = cand
+                else:
+                    score_cand = abs(cand[0]) * 0.65 + min(abs(cand[1]), 6.0) * 0.25
+                    score_best = abs(best_valid[0]) * 0.65 + min(abs(best_valid[1] or 0.0), 6.0) * 0.25
+                    if score_cand > score_best:
+                        best_valid = cand
+
+        return best_valid if best_valid is not None else fallback

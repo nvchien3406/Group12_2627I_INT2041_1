@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: gesture-slide-hci
+    runtime: python
+    region: singapore
+    plan: free
+    branch: bao2-edge-deploy
+    buildCommand: pip install -r requirements-cloud.txt
+    startCommand: uvicorn Backend.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips="*"
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.10.14"
+      - key: HMI_DEPLOYMENT_MODE
+        value: "cloud"
+      - key: PYTHONUTF8
+        value: "1"

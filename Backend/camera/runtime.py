@@ -1,8 +1,14 @@
 from __future__ import annotations
+import ctypes
+import importlib.util
 import logging
+import os
 import threading
 import time
-import cv2
+try:
+    import cv2
+except ImportError:
+    cv2 = None
 import numpy as np
 from .source import CameraConfig, CameraSource
 from ..database import DEFAULT_PREFERENCES
@@ -20,6 +26,96 @@ log = logging.getLogger(__name__)
 
 
 _RUNTIME_PREF_KEYS = ("handedness", "scroll_gain", "scroll_deadzone", "swipe_min_dx", "pinch_on", "preset")
+_WINDOWS_CPU_CONFIGURED = False
+
+
+def configure_windows_realtime_cpu() -> dict:
+    """Tối ưu lập lịch CPU trên Windows cho suy luận AI thời gian thực (tắt EcoQoS & ghim P-cores trên CPU Hybrid).
+
+    Trên CPU Intel Gen 12/13/14 Hybrid (P-cores + E-cores), Windows 11 thường đẩy cửa sổ terminal nền
+    sang nhân E-core chậm (EcoQoS) và khiến XNNPACK bị kẹt đồng bộ ở nhân chậm (tụt 2.5-3x FPS).
+    Hàm này tự động phát hiện EfficiencyClass: chỉ ghim P-cores khi máy thực sự là CPU Hybrid,
+    hoàn toàn an toàn (no-op) trên CPU đồng nhất hoặc Linux/macOS.
+    """
+    global _WINDOWS_CPU_CONFIGURED
+    info = {"applied": False, "eco_disabled": False, "pcore_mask": None}
+    if os.name != "nt" or os.environ.get("HMI_DISABLE_PCORE_PIN") == "1":
+        return info
+    if _WINDOWS_CPU_CONFIGURED:
+        info["applied"] = True
+        return info
+    try:
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k32.GetCurrentProcess.restype = ctypes.c_void_p
+        proc = k32.GetCurrentProcess()
+
+        # 1. Tắt Windows 11 EcoQoS (ngăn đẩy server nền sang nhân tiết kiệm điện khi mở trình duyệt)
+        class _ProcessPowerThrottling(ctypes.Structure):
+            _fields_ = [
+                ("Version", ctypes.c_ulong),
+                ("ControlMask", ctypes.c_ulong),
+                ("StateMask", ctypes.c_ulong),
+            ]
+
+        ppt = _ProcessPowerThrottling(1, 1, 0)
+        k32.SetProcessInformation.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_ulong]
+        k32.SetProcessInformation.restype = ctypes.c_int
+        info["eco_disabled"] = bool(k32.SetProcessInformation(proc, 4, ctypes.byref(ppt), ctypes.sizeof(ppt)))
+
+        # Nâng nhẹ ưu tiên tiến trình lên ABOVE_NORMAL (0x8000) để giữ nhịp camera ổn định
+        k32.SetPriorityClass.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+        k32.SetPriorityClass.restype = ctypes.c_int
+        k32.SetPriorityClass(proc, 0x00008000)
+
+        # 2. Tự động đọc bảng EfficiencyClass để phát hiện CPU Hybrid (P-cores > E-cores)
+        RelationProcessorCore = 0
+        buf_len = ctypes.c_ulong(0)
+        k32.GetLogicalProcessorInformationEx(RelationProcessorCore, None, ctypes.byref(buf_len))
+        if buf_len.value > 0:
+            buf = (ctypes.c_byte * buf_len.value)()
+            if k32.GetLogicalProcessorInformationEx(RelationProcessorCore, buf, ctypes.byref(buf_len)):
+                raw = bytes(buf)
+                offset = 0
+                cores: list[tuple[int, int]] = []
+                ptr_size = ctypes.sizeof(ctypes.c_void_p)
+                while offset + 32 <= len(raw):
+                    rel = int.from_bytes(raw[offset:offset + 4], "little")
+                    size = int.from_bytes(raw[offset + 4:offset + 8], "little")
+                    if size <= 0:
+                        break
+                    if rel == RelationProcessorCore and offset + 32 + ptr_size <= len(raw):
+                        eff_class = raw[offset + 9]
+                        group_count = int.from_bytes(raw[offset + 30:offset + 32], "little")
+                        if group_count >= 1:
+                            mask = int.from_bytes(raw[offset + 32:offset + 32 + ptr_size], "little")
+                            cores.append((eff_class, mask))
+                    offset += size
+                if cores:
+                    effs = [c[0] for c in cores]
+                    max_eff, min_eff = max(effs), min(effs)
+                    if max_eff > min_eff:
+                        pmask = 0
+                        for e, m in cores:
+                            if e == max_eff:
+                                pmask |= m
+                        if pmask > 0:
+                            k32.SetProcessAffinityMask.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+                            k32.SetProcessAffinityMask.restype = ctypes.c_int
+                            if k32.SetProcessAffinityMask(proc, pmask):
+                                info["pcore_mask"] = hex(pmask)
+        _WINDOWS_CPU_CONFIGURED = True
+        info["applied"] = True
+        log.info("Windows realtime CPU config: %s", info)
+    except Exception as exc:
+        log.debug("Không thể áp dụng tối ưu P-core Windows: %s", exc)
+    return info
+
+
+def is_local_camera_available() -> bool:
+    """Kiểm tra máy chủ có OpenCV + MediaPipe local và không chạy ở chế độ Cloud thuần."""
+    if os.environ.get("HMI_DEPLOYMENT_MODE", "").strip().lower() == "cloud":
+        return False
+    return cv2 is not None and importlib.util.find_spec("mediapipe") is not None
 
 
 class CameraRuntime:
@@ -32,6 +128,9 @@ class CameraRuntime:
         self.stop_event = threading.Event()
         self.worker = None
         self.capture_worker = None
+        self.preview_worker = None
+        self._preview_cond = threading.Condition()
+        self._preview_job = None
         self.state = "stopped"
         self.error = None
         self.raw = None
@@ -91,9 +190,10 @@ class CameraRuntime:
         self._primary_was_present = False
         self._last_scroll_active_at = -10.0
         self._last_visible_hands = []
+        self._external_last_ts = None
 
     def is_alive(self):
-        return any(t is not None and t.is_alive() for t in (self.worker, self.capture_worker))
+        return any(t is not None and t.is_alive() for t in (self.worker, self.capture_worker, self.preview_worker))
 
     def apply_preferences(self, prefs: dict | None = None) -> dict:
         """Áp dụng cấu hình cử chỉ cá nhân hóa vào các engine nhận diện (an toàn khi đang chạy)."""
@@ -258,7 +358,10 @@ class CameraRuntime:
             self._primary_was_present = False
             self._last_scroll_active_at = -10.0
             self._last_visible_hands = []
+            self._external_last_ts = None
             self.raw = self.jpeg = self.capture_error = self.error = None
+            with self._preview_cond:
+                self._preview_job = None
             self.hands = []
             self.state = "starting"
             self.sequence = self.dropped_frames = self.frame_id = 0
@@ -299,6 +402,9 @@ class CameraRuntime:
 
     def request_stop(self):
         self.stop_event.set()
+        with self._preview_cond:
+            self._preview_job = None
+            self._preview_cond.notify_all()
         with self.condition:
             if self.state in ("starting", "running"):
                 self.state = "stopping"
@@ -307,7 +413,7 @@ class CameraRuntime:
     def stop(self, timeout=10.0):
         self.request_stop()
         deadline = time.monotonic() + timeout
-        for thread in (self.worker, self.capture_worker):
+        for thread in (self.worker, self.capture_worker, self.preview_worker):
             if thread and thread is not threading.current_thread():
                 thread.join(max(0.0, deadline - time.monotonic()))
         return not self.is_alive()
@@ -431,7 +537,7 @@ class CameraRuntime:
         self.note_engine.reset()
         self.last_note_sample = None
 
-    def _process_input(self, raw_hands, timestamp_sec, frame):
+    def _process_input(self, raw_hands, timestamp_sec, frame, aspect: float | None = None):
         with self.condition:
             mode = self.interaction_mode
             context = self.control_context
@@ -458,7 +564,11 @@ class CameraRuntime:
             self._reset_subpipelines(reset_touchpad=(had_primary and primary is not None))
             self.meta_fsm.update(None, timestamp_sec)
 
-        aspect = (frame.shape[1] / max(frame.shape[0], 1)) if frame is not None and frame.ndim >= 2 else 1.0
+        resolved_aspect = (
+            float(aspect)
+            if (aspect is not None and aspect > 0)
+            else ((frame.shape[1] / max(frame.shape[0], 1)) if frame is not None and frame.ndim >= 2 else 1.0)
+        )
 
         def emit(event):
             with self.condition:
@@ -468,7 +578,7 @@ class CameraRuntime:
 
         # Priority 1: Active 5-second calibration session
         if cal_active:
-            cal_status = self.calibration.update(primary, timestamp_sec, aspect=aspect)
+            cal_status = self.calibration.update(primary, timestamp_sec, aspect=resolved_aspect)
             step_changed = cal_status["step_index"] != self._last_calibration_step
             self._last_calibration_step = cal_status["step_index"]
             completed = bool(cal_status.get("completed"))
@@ -485,7 +595,7 @@ class CameraRuntime:
         # Priority 2: Meta-FSM (FIST_HOLD Lock <-> Active, THUMBS_UP_HOLD READ <-> HIGHLIGHT)
         sample = None
         if mode == "note" and not locked:
-            sample = self.note_engine.update(primary, timestamp_sec, aspect)
+            sample = self.note_engine.update(primary, timestamp_sec, resolved_aspect)
         recently_scrolling = mode == "read" and (
             self.touchpad_state in (TouchpadState.TOUCH_DOWN, TouchpadState.SCROLLING, TouchpadState.LIFT_OFF)
             or self.touchpad_physics.is_coasting
@@ -496,7 +606,7 @@ class CameraRuntime:
             or recently_scrolling
         )
         meta = self.meta_fsm.update(
-            primary, timestamp_sec, aspect=aspect, suppress=suppress_meta, suppress_lock=suppress_lock
+            primary, timestamp_sec, aspect=resolved_aspect, suppress=suppress_meta, suppress_lock=suppress_lock
         )
         self.last_meta_update = meta
 
@@ -569,7 +679,7 @@ class CameraRuntime:
         # Priority 4b: Read mode (Touchpad continuous accelerated scroll + Swipe fallback)
         previous_state, previous_delta = self.touchpad_state, self.last_scroll_delta
         _, self.touchpad_state, scroll_delta = self.touchpad.process_frame(
-            frame, primary, timestamp_sec, render_hud=False
+            frame, primary, timestamp_sec, render_hud=False, aspect=resolved_aspect
         )
         self.last_scroll_delta = scroll_delta
         if (
@@ -636,6 +746,93 @@ class CameraRuntime:
             })
         return primary
 
+    def process_external_landmarks(
+        self,
+        raw_hands: list[dict],
+        timestamp_sec: float,
+        aspect: float = 4.0 / 3.0,
+        processing_ms: float = 0.0,
+    ) -> dict:
+        """Xử lý 21 khớp tay nhận từ MediaPipe WebGL trên trình duyệt (thuần NumPy, không cần OpenCV/thread)."""
+        ts = float(timestamp_sec)
+        if self._external_last_ts is not None and ts <= self._external_last_ts:
+            ts = self._external_last_ts + 0.001
+        resolved_aspect = float(aspect) if (aspect and aspect > 0) else (4.0 / 3.0)
+
+        primary_landmarks = self._process_input(raw_hands, ts, frame=None, aspect=resolved_aspect)
+        visible_hands = list(self._last_visible_hands)
+
+        with self.condition:
+            self.frame_id += 1
+            self.hands = visible_hands
+            self.processing_ms = max(0.0, float(processing_ms))
+            if self._external_last_ts is not None:
+                instant = 1.0 / max(ts - self._external_last_ts, 0.0001)
+                self.fps = instant if not self.fps else 0.8 * self.fps + 0.2 * instant
+            self._external_last_ts = ts
+            self.state = "running"
+            mode = self.interaction_mode
+            locked = self.locked
+            cal_status = self.calibration.status() if self.calibration.active else None
+            meta = self.last_meta_update
+            note_sample = dict(self.last_note_sample) if (mode == "note" and self.last_note_sample) else None
+            fps = self.fps
+            gain_mult = self.touchpad_physics.gain_multiplier
+            t_state = self.touchpad_state
+            s_delta = self.last_scroll_delta
+            is_inertia = self.touchpad_physics.is_in_inertia
+            is_coasting = self.touchpad_physics.is_coasting
+
+        hand_center = None
+        if primary_landmarks is not None:
+            hand_center = [
+                round(float((primary_landmarks[0, 0] + primary_landmarks[9, 0]) * 0.5), 4),
+                round(float((primary_landmarks[0, 1] + primary_landmarks[9, 1]) * 0.5), 4),
+            ]
+        box = (
+            self.touchpad.geometry.compute_box(primary_landmarks, aspect=resolved_aspect)
+            if primary_landmarks is not None and mode == "read" and not locked
+            else None
+        )
+        contact_point = (
+            self.touchpad.geometry.get_touch_contact_point(primary_landmarks)
+            if primary_landmarks is not None and mode == "read" and not locked and not self.touchpad_fsm.holdover_frames
+            else None
+        )
+        box_dict = (
+            {
+                "x_min": round(float(box.x_min), 4),
+                "y_min": round(float(box.y_min), 4),
+                "x_max": round(float(box.x_max), 4),
+                "y_max": round(float(box.y_max), 4),
+                "wrist_x": round(float(box.wrist_x), 4),
+                "wrist_y": round(float(box.wrist_y), 4),
+            }
+            if box is not None
+            else None
+        )
+        return {
+            "interaction_mode": mode,
+            "locked": bool(locked),
+            "touchpad_state": t_state.value,
+            "scroll_delta": round(float(s_delta), 2),
+            "is_inertia": bool(is_inertia),
+            "is_coasting": bool(is_coasting),
+            "fps": round(float(fps), 1),
+            "gain_multiplier": round(float(gain_mult), 3),
+            "box": box_dict,
+            "contact_point": (
+                [round(float(contact_point[0]), 4), round(float(contact_point[1]), 4)]
+                if contact_point is not None
+                else None
+            ),
+            "hand_center": hand_center,
+            "dwell_gesture": meta.dwell_gesture if meta is not None else None,
+            "dwell_progress": round(float(meta.dwell_progress), 2) if meta is not None else 0.0,
+            "note_sample": note_sample,
+            "calibration_status": cal_status,
+        }
+
     def _capture(self, config, epoch):
         source = self.source_factory(config)
         try:
@@ -660,17 +857,118 @@ class CameraRuntime:
         finally:
             source.close()
 
+    def _preview_loop(self):
+        """Thread tách riêng chuyên vẽ HUD + nén JPEG xem trước để không bao giờ chặn luồng AI."""
+        preview_max_w, preview_max_h = 440, 330
+        min_interval = 1.0 / 24.0
+        last_encoded_at = 0.0
+        while not self.stop_event.is_set():
+            with self._preview_cond:
+                self._preview_cond.wait_for(
+                    lambda: self._preview_job is not None or self.stop_event.is_set(), 0.25
+                )
+                if self.stop_event.is_set():
+                    break
+                job, self._preview_job = self._preview_job, None
+            if job is None:
+                continue
+
+            now = time.perf_counter()
+            if last_encoded_at > 0.0 and (now - last_encoded_at) < min_interval:
+                # Bỏ qua các frame preview thừa giữa khoảng 24 FPS nếu đã có frame mới hơn chờ sẵn
+                wait_rem = min_interval - (now - last_encoded_at)
+                if wait_rem > 0.002 and not self.stop_event.is_set():
+                    time.sleep(min(wait_rem, 0.015))
+
+            (
+                frame,
+                visible_hands,
+                mode,
+                locked,
+                cal_status,
+                meta_gesture,
+                meta_progress,
+                note_sample,
+                fps,
+                gain_mult,
+                box,
+                contact_point,
+                touchpad_state,
+                scroll_delta,
+                is_inertia,
+                is_coasting,
+                hand_center,
+            ) = job
+
+            ph, pw = frame.shape[:2]
+            if pw > preview_max_w or ph > preview_max_h:
+                scale = min(preview_max_w / pw, preview_max_h / ph)
+                canvas = cv2.resize(
+                    frame,
+                    (max(1, round(pw * scale)), max(1, round(ph * scale))),
+                    interpolation=cv2.INTER_LINEAR,
+                )
+            else:
+                canvas = frame.copy()
+
+            draw_hands(canvas, visible_hands, copy=False)
+            self.touchpad_hud.draw_mode_hud(
+                frame=canvas,
+                interaction_mode=mode,
+                locked=locked,
+                box=box,
+                state=touchpad_state,
+                contact_point=contact_point,
+                scroll_velocity=scroll_delta,
+                is_inertia=is_inertia,
+                is_coasting=is_coasting,
+                fps=fps,
+                note_sample=note_sample,
+                dwell_gesture=meta_gesture,
+                dwell_progress=meta_progress,
+                hand_center=hand_center,
+                gain_multiplier=gain_mult,
+                calibration_status=cal_status,
+                in_place=True,
+            )
+            ok, encoded = cv2.imencode(".jpg", canvas, [cv2.IMWRITE_JPEG_QUALITY, 68])
+            if not ok:
+                continue
+            last_encoded_at = time.perf_counter()
+            jpeg_bytes = encoded.tobytes()
+            with self.condition:
+                if self.stop_event.is_set():
+                    break
+                self.jpeg = jpeg_bytes
+                self.sequence += 1
+                self.condition.notify_all()
+
     def _run(self, config):
         detector = None
+        dual_detector = None
+        use_adaptive_single = (self.detector_factory is HandDetector and int(config.num_hands) >= 2)
+        dual_until = 0.0
         try:
-            detector = self.detector_factory(config.num_hands)
+            if self.detector_factory is HandDetector:
+                configure_windows_realtime_cpu()
+                # Tránh OpenCV chiếm toàn bộ luồng CPU gây xung đột XNNPACK MediaPipe & trình duyệt PDF.js
+                if cv2 is not None:
+                    try:
+                        cv2.setNumThreads(2)
+                    except Exception:
+                        pass
+            detector = self.detector_factory(1 if use_adaptive_single else config.num_hands)
             if self.stop_event.is_set():
                 return
             epoch = time.perf_counter()
             self.capture_worker = threading.Thread(
                 target=self._capture, args=(config, epoch), daemon=True, name="camera-capture"
             )
+            self.preview_worker = threading.Thread(
+                target=self._preview_loop, daemon=True, name="preview-encoder"
+            )
             self.capture_worker.start()
+            self.preview_worker.start()
             last_frame_at = epoch
             last_done = None
             while not self.stop_event.is_set():
@@ -699,21 +997,59 @@ class CameraRuntime:
                     frame = cv2.resize(frame, (max(1, round(width * scale)), max(1, round(height * scale))))
                 frame = cv2.flip(frame, 1)  # Soi gương đúng một lần.
 
-                raw_hands = detector.detect(frame, timestamp_ms)
                 timestamp_sec = timestamp_ms / 1000.0
+                if use_adaptive_single:
+                    with self.condition:
+                        pref_hand = self.active_preferences["handedness"]
+                    want_dual = (pref_hand == "auto") or (timestamp_sec < dual_until)
+                    if want_dual:
+                        if dual_detector is None:
+                            dual_detector = HandDetector(num_hands=config.num_hands)
+                        raw_hands = dual_detector.detect(frame, timestamp_ms)
+                        if pref_hand in ("left", "right") and len(raw_hands) >= 2:
+                            dual_until = max(dual_until, timestamp_sec + 1.5)
+                    else:
+                        raw_hands = detector.detect(frame, timestamp_ms)
+                        # Nếu tay không thuận xuất hiện trước -> bật tạm detector 2 tay để vẫn bắt đúng tay thuận
+                        if (
+                            pref_hand in ("left", "right")
+                            and len(raw_hands) == 1
+                            and str(raw_hands[0].get("handedness") or "").strip().lower() != pref_hand
+                            and self.hand_tracker.center is None
+                        ):
+                            dual_until = timestamp_sec + 2.5
+                            if dual_detector is None:
+                                dual_detector = HandDetector(num_hands=config.num_hands)
+                            raw_hands = dual_detector.detect(frame, timestamp_ms + 1)
+                else:
+                    raw_hands = detector.detect(frame, timestamp_ms)
+
                 primary_landmarks = self._process_input(raw_hands, timestamp_sec, frame)
                 visible_hands = list(self._last_visible_hands)
 
-                annotated = draw_hands(frame, visible_hands)
-                aspect = annotated.shape[1] / max(annotated.shape[0], 1)
+                aspect = frame.shape[1] / max(frame.shape[0], 1)
+                done = time.perf_counter()
                 with self.condition:
+                    if self.stop_event.is_set():
+                        break
+                    self.frame_id, self.hands = frame_id, visible_hands
+                    self.processing_ms = (done - started) * 1000
+                    if last_done is not None:
+                        instant = 1 / max(done - last_done, 0.0001)
+                        self.fps = instant if not self.fps else 0.8 * self.fps + 0.2 * instant
+                    last_done = done
+                    self.state = "running"
                     mode = self.interaction_mode
                     locked = self.locked
                     cal_status = self.calibration.status() if self.calibration.active else None
                     meta = self.last_meta_update
-                    note_sample = self.last_note_sample if mode == "note" else None
+                    note_sample = dict(self.last_note_sample) if (mode == "note" and self.last_note_sample) else None
                     fps = self.fps
                     gain_mult = self.touchpad_physics.gain_multiplier
+                    t_state = self.touchpad_state
+                    s_delta = self.last_scroll_delta
+                    is_inertia = self.touchpad_physics.is_in_inertia
+                    is_coasting = self.touchpad_physics.is_coasting
 
                 hand_center = None
                 if primary_landmarks is not None:
@@ -721,7 +1057,6 @@ class CameraRuntime:
                         float((primary_landmarks[0, 0] + primary_landmarks[9, 0]) * 0.5),
                         float((primary_landmarks[0, 1] + primary_landmarks[9, 1]) * 0.5),
                     )
-
                 box = (
                     self.touchpad.geometry.compute_box(primary_landmarks, aspect=aspect)
                     if primary_landmarks is not None and mode == "read" and not locked
@@ -733,55 +1068,46 @@ class CameraRuntime:
                     else None
                 )
 
-                annotated = self.touchpad_hud.draw_mode_hud(
-                    frame=annotated,
-                    interaction_mode=mode,
-                    locked=locked,
-                    box=box,
-                    state=self.touchpad_state,
-                    contact_point=contact_point,
-                    scroll_velocity=self.last_scroll_delta,
-                    is_inertia=self.touchpad_physics.is_in_inertia,
-                    is_coasting=self.touchpad_physics.is_coasting,
-                    fps=fps,
-                    note_sample=note_sample,
-                    dwell_gesture=meta.dwell_gesture if meta is not None else None,
-                    dwell_progress=meta.dwell_progress if meta is not None else 0.0,
-                    hand_center=hand_center,
-                    gain_multiplier=gain_mult,
-                    calibration_status=cal_status,
-                )
-
-                ok, encoded = cv2.imencode(".jpg", annotated, [cv2.IMWRITE_JPEG_QUALITY, 80])
-                if not ok:
-                    raise RuntimeError("Không tạo được ảnh xem trước.")
-                done = time.perf_counter()
-                with self.condition:
-                    if self.stop_event.is_set():
-                        break
-                    self.frame_id, self.hands = frame_id, visible_hands
-                    self.processing_ms = (done - started) * 1000
-                    if last_done is not None:
-                        instant = 1 / max(done - last_done, 0.0001)
-                        self.fps = instant if not self.fps else 0.8 * self.fps + 0.2 * instant
-                    last_done = done
-                    self.jpeg = encoded.tobytes()
-                    self.sequence += 1
-                    self.state = "running"
-                    self.condition.notify_all()
+                with self._preview_cond:
+                    self._preview_job = (
+                        frame,
+                        visible_hands,
+                        mode,
+                        locked,
+                        cal_status,
+                        meta.dwell_gesture if meta is not None else None,
+                        meta.dwell_progress if meta is not None else 0.0,
+                        note_sample,
+                        fps,
+                        gain_mult,
+                        box,
+                        contact_point,
+                        t_state,
+                        s_delta,
+                        is_inertia,
+                        is_coasting,
+                        hand_center,
+                    )
+                    self._preview_cond.notify()
         except Exception as exc:
             log.exception("Camera/MediaPipe failed")
             with self.condition:
                 self.error = str(exc)
         finally:
             self.stop_event.set()
-            if detector is not None:
-                try:
-                    detector.close()
-                except Exception as exc:
-                    log.exception("Could not close MediaPipe")
-                    with self.condition:
-                        self.error = f"Không đóng được MediaPipe: {exc}"
+            with self._preview_cond:
+                self._preview_job = None
+                self._preview_cond.notify_all()
+            for det in (detector, dual_detector):
+                if det is not None:
+                    try:
+                        det.close()
+                    except Exception as exc:
+                        log.exception("Could not close MediaPipe")
+                        with self.condition:
+                            self.error = f"Không đóng được MediaPipe: {exc}"
+            if self.preview_worker:
+                self.preview_worker.join(timeout=3.0)
             if self.capture_worker:
                 self.capture_worker.join(timeout=5.0)
             with self.condition:

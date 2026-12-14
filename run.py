@@ -15,6 +15,11 @@ def main():
     parser.add_argument("--no-browser", action="store_true")
     args = parser.parse_args()
     os.chdir(Path(__file__).resolve().parent)
+    try:
+        from Backend.camera.runtime import configure_windows_realtime_cpu
+        configure_windows_realtime_cpu()
+    except Exception:
+        pass
     with socket.socket() as probe:
         try:
             probe.bind(("127.0.0.1", args.port))

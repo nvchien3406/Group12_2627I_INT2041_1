@@ -1,10 +1,13 @@
-import {stickyBoxPdf, strokeHit} from './annotation_store.js?v=hci-16';
+import {stickyBoxPdf, strokeHit} from './annotation_store.js?v=hci-26';
 
 export class NoteController {
   constructor(stage, store, onHint = () => {}) {
     this.stage = stage;
     this.store = store;
     this.onHint = onHint;
+    this._lastHint = '';
+    this._lastCursorSize = 0;
+    this._lastCursorColor = '';
     this.enabled = false;
     this.tool = 'highlight';
     this.toolSettings = {
@@ -97,6 +100,7 @@ export class NoteController {
 
   setEnabled(enabled) {
     if (this.enabled === enabled) return;
+    this._lastHint = '';
     this.pauseLive();
     this.enabled = enabled;
     for (const entry of this.pages.values()) {
@@ -122,6 +126,12 @@ export class NoteController {
     }
   }
 
+  _emitHint(msg) {
+    if (msg === this._lastHint) return;
+    this._lastHint = msg;
+    this.onHint(msg);
+  }
+
   hideCursor() { if (this.cursor) this.cursor.hidden = true; }
 
   _clearHoverErase() {
@@ -138,7 +148,7 @@ export class NoteController {
     this.hideCursor();
     this._clearHoverErase();
     if (this.enabled) {
-      this.onHint('Đã nhấc bút · Di chuyển ngón trỏ; tách hai ngón rồi chụm lại để tô Highlight.');
+      this._emitHint('Đã nhấc bút · Di chuyển ngón trỏ; tách hai ngón rồi chụm lại để tô Highlight.');
     }
   }
 
@@ -196,12 +206,17 @@ export class NoteController {
     if (!entry) return;
     if (this.cursor.parentElement !== entry.surface) entry.surface.append(this.cursor);
     this.cursor.hidden = false;
-    this.cursor.style.left = `${point[0]}px`;
-    this.cursor.style.top = `${point[1]}px`;
-    this.cursor.style.setProperty('--note-color', this.color);
+    this.cursor.style.transform = `translate3d(${point[0].toFixed(1)}px, ${point[1].toFixed(1)}px, 0) translate(-50%, -50%)`;
+    if (this._lastCursorColor !== this.color) {
+      this._lastCursorColor = this.color;
+      this.cursor.style.setProperty('--note-color', this.color);
+    }
     const scale = entry.viewport.scale;
-    const size = this.tool === 'eraser' ? 24 : Math.max(12, this.width * scale);
-    this.cursor.style.width = this.cursor.style.height = `${size}px`;
+    const size = this.tool === 'eraser' ? 24 : Math.max(12, Math.round(this.width * scale));
+    if (this._lastCursorSize !== size) {
+      this._lastCursorSize = size;
+      this.cursor.style.width = this.cursor.style.height = `${size}px`;
+    }
     this.cursor.classList.toggle('drawing', drawing);
     this.cursor.classList.toggle('highlight', this.tool === 'highlight');
     this.cursor.classList.toggle('eraser', this.tool === 'eraser');
@@ -272,11 +287,11 @@ export class NoteController {
     if (sample.state === 'lost' || !Number.isFinite(sample.x) || !Number.isFinite(sample.y)
         || sample.x < 0 || sample.x > 1 || sample.y < 0 || sample.y > 1) {
       this.pauseLive();
-      this.onHint('Mất dấu tay · Đưa ngón trỏ lại vào vùng khung vàng, tách hai ngón để tiếp tục.');
+      this._emitHint('Mất dấu tay · Đưa ngón trỏ lại vào vùng khung vàng, tách hai ngón để tiếp tục.');
       return;
     }
     clearTimeout(this.expiry);
-    this.expiry = setTimeout(() => this.pauseLive(), 250);
+    this.expiry = setTimeout(() => this.pauseLive(), 450);
     const mapped = this.mapHand(sample.x, sample.y);
     if (!mapped) { this.pauseLive(); return; }
     const {pageNumber, cssPoint} = mapped;
@@ -295,7 +310,7 @@ export class NoteController {
       this.finish();
       this.ready = true;
       this._updateHoverErase(pageNumber, cssPoint);
-      this.onHint(
+      this._emitHint(
         this.tool === 'eraser'
           ? 'Di chuyển con trỏ vào nét cần xóa · Chụm ngón cái và trỏ để tẩy.'
           : 'Di chuyển ngón trỏ để ngắm dòng · Chụm ngón cái và trỏ để tô Highlight.'
@@ -314,7 +329,7 @@ export class NoteController {
       if (!this.active) this.begin(pageNumber, snapped, sample.stroke_id, 'hand');
       else this.append(snapped);
       if (this.active) this.active.lastCss = cssPoint;
-      this.onHint(
+      this._emitHint(
         this.tool === 'eraser'
           ? 'Đang tẩy nét · Tách hai ngón để dừng.'
           : sample.line_locked
@@ -323,7 +338,7 @@ export class NoteController {
       );
       this.showCursor(pageNumber, snapped, true);
     } else {
-      this.onHint('Tách ngón cái và trỏ trước, rồi chụm lại để bắt đầu nét mới.');
+      this._emitHint('Tách ngón cái và trỏ trước, rồi chụm lại để bắt đầu nét mới.');
       this.showCursor(pageNumber, cssPoint, false);
     }
   }

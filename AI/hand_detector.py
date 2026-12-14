@@ -1,6 +1,9 @@
 """MediaPipe Tasks Hand Landmarker, không dùng API mp.solutions cũ."""
 from pathlib import Path
-import cv2
+try:
+    import cv2
+except ImportError:
+    cv2 = None
 import numpy as np
 
 MODEL_PATH = Path(__file__).resolve().parent / "models" / "hand_landmarker.task"
@@ -24,6 +27,8 @@ CONNECTIONS = (
 
 class HandDetector:
     def __init__(self, num_hands=2):
+        if cv2 is None:
+            raise RuntimeError("OpenCV không khả dụng trong môi trường Cloud.")
         import mediapipe as mp
         from mediapipe.tasks import python
         from mediapipe.tasks.python import vision
@@ -38,20 +43,23 @@ class HandDetector:
             ),
             running_mode=vision.RunningMode.VIDEO,
             num_hands=num_hands,
-            min_hand_detection_confidence=0.40,
-            min_hand_presence_confidence=0.35,
+            min_hand_detection_confidence=0.50,
+            min_hand_presence_confidence=0.40,
             min_tracking_confidence=0.25,
         )
         self.landmarker = vision.HandLandmarker.create_from_options(options)
         self.last_timestamp = -1
+        self._rgb_buf = None
 
     def detect(self, mirrored_bgr: np.ndarray, timestamp_ms: int) -> list[dict]:
         # VIDEO nhận tuần tự các frame webcam đã giải mã; timestamp phải tăng.
         timestamp_ms = max(timestamp_ms, self.last_timestamp + 1)
         self.last_timestamp = timestamp_ms
-        rgb = np.ascontiguousarray(cv2.cvtColor(mirrored_bgr, cv2.COLOR_BGR2RGB))
+        if self._rgb_buf is None or self._rgb_buf.shape != mirrored_bgr.shape:
+            self._rgb_buf = np.empty_like(mirrored_bgr)
+        cv2.cvtColor(mirrored_bgr, cv2.COLOR_BGR2RGB, dst=self._rgb_buf)
         result = self.landmarker.detect_for_video(
-            self.mp.Image(image_format=self.mp.ImageFormat.SRGB, data=rgb), timestamp_ms
+            self.mp.Image(image_format=self.mp.ImageFormat.SRGB, data=self._rgb_buf), timestamp_ms
         )
         hands = []
         for index, landmarks in enumerate(result.hand_landmarks):
@@ -68,9 +76,11 @@ class HandDetector:
         self.landmarker.close()
 
 
-def draw_hands(frame: np.ndarray, hands: list[dict]) -> np.ndarray:
-    """Vẽ lên bản sao đúng frame đã nhận dạng, không ghép kết quả với frame mới hơn."""
-    output = frame.copy()
+def draw_hands(frame: np.ndarray, hands: list[dict], *, copy: bool = True) -> np.ndarray:
+    """Vẽ lên đúng frame đã nhận dạng; copy=False cho phép vẽ trực tiếp lên bản preview đã tách riêng."""
+    if cv2 is None or frame is None:
+        return frame
+    output = frame.copy() if copy else frame
     height, width = output.shape[:2]
     colors = ((114, 233, 72), (230, 190, 65))  # BGR
     for hand in hands:

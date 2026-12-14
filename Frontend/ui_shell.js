@@ -1,110 +1,125 @@
 // Pure UI shell controller for Raycast-style 5-view navigation, Scroll-Story animations,
-// Ctrl+K Command Palette, Camera PiP, Library filters, Notes Hub, and Voice Guide.
+// Ctrl+K Command Palette, Camera PiP, Library filters, Notes Hub, and Interactive 5-Scenario Guide.
+import {
+  GUIDE_SCENARIOS,
+  GestureDemoStage,
+  getDemoScenario,
+  speakVoiceSample,
+  stopVoiceSample,
+} from "./gesture_demo_stage.js?v=hci-26";
 
+export { GUIDE_SCENARIOS };
 export const VALID_VIEWS = ["overview", "workspace", "library", "notes", "guide"];
 
 export const ONBOARDING_STEPS = [
   {
     id: "hand",
+    demoScenario: "hand",
     badge: "THIẾT LẬP BAN ĐẦU · 1/7",
     title: "Chọn đúng 1 bàn tay điều khiển",
-    desc: "Hệ thống chỉ theo dõi duy nhất bàn tay thuận bạn chọn và bỏ qua tay còn lại để tránh nhận nhầm 2 tay.",
-    example: "Bạn luôn có thể đổi nhanh Tay trái / Tay phải bất cứ lúc nào trên thanh trên cùng (góc phải) hoặc trong cột Camera.",
+    desc: "Hệ thống chỉ nhìn theo bàn tay thuận bạn chọn và bỏ qua tay còn lại để tránh nhận nhầm khi bạn cử động tự nhiên.",
+    example: "Mọi hình động hướng dẫn sẽ tự lật đúng bên Tay phải hoặc Tay trái bạn chọn. Bạn luôn có thể đổi lại ở góc trên phải.",
     targetId: null,
     prepare: "overview",
   },
   {
-    id: "open-pdf",
-    badge: "BƯỚC 1 / 6 · TÀI LIỆU & SLIDE",
-    title: "Mở PDF hoặc Slide thuyết trình",
-    desc: "Bấm “Đổi file PDF” hoặc kéo-thả PDF vào khung đọc. Slide khổ ngang (PPTX xuất PDF) sẽ tự vừa khít đúng 1 trang trọn vẹn.",
-    example: "Ví dụ từng bước:\n1) Bấm Đổi file PDF để nạp tài liệu hoặc slide bài giảng.\n2) Xòe bàn tay quẹt Trái / Phải để nhảy dứt khoát từng slide.",
-    targetId: "switchPdfLabel",
-    prepare: "workspace",
-  },
-  {
     id: "scroll",
-    badge: "BƯỚC 2 / 6 · LƯỚT 2 NGÓN KHÉP SÁT",
-    title: "Bật Camera & Lướt khi 2 ngón khép sát",
-    desc: "Bấm “Bật camera” rồi khép sát 2 ngón Trỏ + Giữa chạm nhau (gập Nhẫn & Út) để cuộn. Tách 2 ngón hình chữ V sẽ không cuộn nhầm.",
-    example: "Ví dụ từng bước:\n1) Bấm Bật camera → đưa tay đã chọn vào khung hình.\n2) Khép sát Trỏ + Giữa và đẩy lên/kéo xuống để cuộn PDF.\n3) Tách rộng 2 ngón hoặc xòe bàn tay để dừng lướt ngay.",
+    demoScenario: "scroll",
+    badge: "BƯỚC 1 / 6 · LƯỚT ĐỌC TÀI LIỆU",
+    title: "Để ngang tay & Lướt mượt bằng 2 ngón chập khít",
+    desc: "Đặt bàn tay nằm ngang, chập sát ngón Trỏ và ngón Giữa như mũi tên rồi kéo lên hoặc hạ xuống để lướt bài; tách nhẹ hình chữ V là trang dừng ngay.",
+    example: "Bấm Bật camera, đưa bàn tay thuận nằm ngang vào khung hình và làm theo từng nhịp mô phỏng ở trên.",
     targetId: "cameraButton",
     prepare: "camera",
   },
   {
-    id: "lock",
-    badge: "BƯỚC 3 / 6 · KHÓA & MỞ KHÓA 85°–95°",
-    title: "Khóa tay an toàn khi không dùng",
-    desc: "Để tránh khóa nhầm khi tay hơi nghiêng 45° lúc cuộn, hệ thống chỉ nhận khóa khi cẳng tay dựng thẳng 85°–95° và nắm chặt 0.7 giây (ở chế độ Đọc).",
-    example: "Ví dụ từng bước:\n1) Dựng thẳng cẳng tay góc 85°–95° so với phương ngang.\n2) Nắm chặt cả 5 ngón giữ 0.7 giây → Khóa tay (không nhận cử chỉ chạm nhầm).\n3) Xòe bàn tay 1 nhịp rồi lặp lại nắm thẳng 0.7 giây để Mở khóa.",
-    targetId: "lockToggleButton",
-    prepare: "dock",
+    id: "swipe",
+    demoScenario: "swipe",
+    badge: "BƯỚC 2 / 6 · QUẸT CHUYỂN SLIDE",
+    title: "Xòe bàn tay phất ngang để lật Slide",
+    desc: "Mở rộng cả bàn tay giữ yên một tích tắc rồi quẹt từ Phải sang Trái để sang trang tiếp, hoặc từ Trái sang Phải để quay lại.",
+    example: "Mở PDF hoặc Slide thuyết trình tại nút Đổi file PDF để trải nghiệm nhảy dứt khoát từng trang.",
+    targetId: "switchPdfLabel",
+    prepare: "workspace",
   },
   {
     id: "highlight",
-    badge: "BƯỚC 4 / 6 · HIGHLIGHT & GHI CHÚ",
-    title: "Tô Highlight thẳng hàng không chạm",
-    desc: "Dùng cử chỉ ngón Cái dựng đứng (0.6 giây) để đổi qua lại Đọc ↔ Highlight, hoặc bấm trực tiếp nút Highlight này.",
-    example: "Ví dụ từng bước:\n1) Giơ ngón Cái 0.6s (hoặc bấm Highlight) để bật chế độ tô sáng.\n2) Dùng 1 ngón Trỏ ngắm đầu dòng cần đánh dấu.\n3) Chụm ngón Cái + Trỏ để tô vàng thẳng hàng → tách nhẹ 2 ngón để nhấc bút.",
+    demoScenario: "highlight",
+    badge: "BƯỚC 3 / 6 · TÔ SÁNG HIGHLIGHT",
+    title: "Bật Highlight & Chụm tay tô thẳng dòng",
+    desc: "Giơ ngón Cái kiểu “Thích” giữ một nhịp để bật bút tô sáng, ngắm đầu dòng bằng ngón Trỏ rồi chụm Cái & Trỏ kéo vệt vàng.",
+    example: "Thả nhẹ 2 ngón là nhấc bút; giơ ngón Cái thêm một nhịp để quay về chế độ Đọc.",
     targetId: "noteModeButton",
     prepare: "dock",
   },
   {
+    id: "lock",
+    demoScenario: "lock",
+    badge: "BƯỚC 4 / 6 · KHÓA & MỞ KHÓA AN TOÀN",
+    title: "Xòe tay rồi nắm đấm để Khóa / Mở",
+    desc: "Xòe mở bàn tay rồi nắm chặt thành nắm đấm giữ một nhịp để khóa an toàn; xòe tay rồi nắm lại để mở.",
+    example: "Khi tay nghiêng thoải mái lúc đang lướt bài, hệ thống sẽ không bao giờ bị khóa nhầm.",
+    targetId: "lockToggleButton",
+    prepare: "dock",
+  },
+  {
     id: "voice",
-    badge: "BƯỚC 5 / 6 · CẤU TRÚC GIỌNG NÓI",
-    title: "Cấu trúc lệnh: Hệ thống + [Hành động]",
-    desc: "Giơ Cái & Út (0.5s), nhấn phím V, hoặc bấm “Giọng nói” để mở mic 1 lệnh. Phụ đề cỡ lớn sẽ hiện rõ giữa màn hình để nhìn từ xa.",
-    example: "Công thức bắt buộc: “Hệ thống” + [Hành động cốt lõi]:\n• Điều hướng: “Hệ thống trang tiếp theo / sang trang 5 / tìm <từ>”\n• Highlight & Note: “Hệ thống highlight / bút vàng / ghi chú: <nội dung>”\n• Hệ thống: “Hệ thống khóa tay / chọn tay trái / tắt tiếng” · Sai → “nói lại từ đầu”.",
+    demoScenario: "voice",
+    badge: "BƯỚC 5 / 6 · RA LỆNH GIỌNG NÓI",
+    title: "Gọi micro & nói “Hệ thống + điều bạn muốn”",
+    desc: "Tạo tay kiểu nghe điện thoại (ngón Cái hướng lên tai, ngón Út hướng xuống miệng) hoặc bấm phím V, mở đầu câu bằng chữ “Hệ thống…” — lỡ nói nhầm chỉ cần bảo “à nhầm…”.",
+    example: "Bấm nút “Nghe mẫu” ở trên để nghe cách đọc tự nhiên, hoặc xem trọn bộ câu lệnh tại mục Hướng dẫn.",
     targetId: "voiceButton",
     prepare: "dock",
   },
   {
     id: "present",
-    badge: "BƯỚC 6 / 6 · TRÌNH CHIẾU & ÂM BÁO",
-    title: "Trình chiếu chuẩn 1 Slide & Âm báo rõ",
-    desc: "Bấm “Trình chiếu” để phóng to toàn màn hình. Mọi lệnh hoàn thành đều có chuông báo rõ (bật/tắt Mute qua nút Loa ở góc trên phải).",
-    example: "Ví dụ từng bước:\n1) Bấm Trình chiếu (hoặc nói “Hệ thống trình chiếu”).\n2) Đứng xa cuộn hoặc quẹt ngang để lật gọn từng slide.\n3) Nhấn Esc hoặc nói “Hệ thống thoát trình chiếu” khi kết thúc.",
+    demoScenario: "present",
+    badge: "BƯỚC 6 / 6 · SẴN SÀNG THỰC HÀNH",
+    title: "Mở file PDF hoặc PowerPoint & Trình chiếu!",
+    desc: "Chọn file PDF hoặc PowerPoint, bật Camera rồi bấm Trình chiếu để phóng to toàn màn hình. Bất cứ lúc nào quên cử chỉ, hãy mở lại mục Hướng dẫn.",
+    example: "Mọi thao tác hoàn thành đều có chuông báo rõ ràng (bật hoặc tắt tại nút Loa góc trên bên phải).",
     targetId: "presentationButton",
     prepare: "dock",
   },
 ];
 
 export const VOICE_COMMANDS_CATALOG = [
-  {cat: "nav", phrase: "Hệ thống sang trang 12", desc: "Cuộn mượt trực tiếp tới trang số 12 của PDF."},
-  {cat: "nav", phrase: "Hệ thống trang tiếp theo / trang trước", desc: "Chuyển nhanh sang trang kế tiếp hoặc trang liền trước."},
-  {cat: "nav", phrase: "Hệ thống trang đầu / trang cuối", desc: "Nhảy về trang đầu tiên hoặc trang cuối cùng."},
-  {cat: "nav", phrase: "Hệ thống tìm <từ khóa>", desc: "Tìm và đánh dấu vị trí từ khóa trong văn bản PDF."},
-  {cat: "nav", phrase: "Hệ thống kết quả tiếp / trước", desc: "Di chuyển qua các kết quả tìm kiếm vừa tìm."},
-  {cat: "nav", phrase: "Hệ thống phóng to / thu nhỏ / zoom 150%", desc: "Điều chỉnh mức thu phóng hoặc vừa toàn bộ trang, vừa chiều rộng, mặc định."},
-  {cat: "nav", phrase: "Hệ thống trình chiếu / thoát trình chiếu", desc: "Bật toàn màn hình hoặc nói \"thoát khỏi chế độ trình chiếu\" để thu gọn."},
-  {cat: "nav", phrase: "Hệ thống mở kho tài liệu / đọc ghi chú / hướng dẫn", desc: "Chuyển nhanh giữa Trang chủ, Đọc PDF, Kho tài liệu, Ghi chú và Hướng dẫn."},
-  {cat: "note", phrase: "Hệ thống highlight / chế độ đọc", desc: "Chuyển qua lại giữa chế độ Tô sáng và chế độ Đọc."},
-  {cat: "note", phrase: "Hệ thống bút vàng / chọn bút / tẩy nét", desc: "Chuyển nhanh công cụ Highlight, Bút viết hoặc Tẩy nét."},
-  {cat: "note", phrase: "Hệ thống highlight lớn / vừa / chuẩn / nét đậm / nét mảnh", desc: "Chọn nhanh từng cỡ nét (1, 2, 4, 6, 12, 16, 22) hoặc nói tăng/giảm cỡ nét."},
-  {cat: "note", phrase: "Hệ thống màu vàng / đỏ / xanh lá / xanh dương / cam / tím", desc: "Đổi màu bút hoặc màu highlight hiện tại."},
-  {cat: "note", phrase: "Hệ thống ghi chú: <nội dung>", desc: "Ghim thẻ ghi chú tại vị trí con trỏ tay gần nhất."},
-  {cat: "note", phrase: "Hệ thống xóa ghi chú số 1 / <từ khóa> trang 3", desc: "Xóa đích danh thẻ ghi chú theo số thứ tự (#1, #2...) hoặc theo từ khóa."},
-  {cat: "note", phrase: "Hệ thống xóa ghi chú trang này / hoàn tác", desc: "Xóa hết nét trên trang hiện tại hoặc khôi phục bước vừa làm."},
-  {cat: "note", phrase: "Hệ thống lưu thay đổi / tải PDF", desc: "Lưu ghi chú lên tài khoản hoặc xuất tệp PDF đã nhúng nét vẽ."},
-  {cat: "tools", phrase: "Hệ thống mở thanh công cụ / ẩn thanh công cụ", desc: "Bật hoặc thu gọn bảng công cụ nổi phía dưới khung đọc PDF."},
-  {cat: "tools", phrase: "Hệ thống bật camera / tắt camera", desc: "Khởi động hoặc dừng nhận diện bàn tay bằng webcam."},
-  {cat: "tools", phrase: "Hệ thống thu nhỏ camera / phóng to camera", desc: "Thu gọn camera thành cửa sổ nổi góc màn hình hoặc đưa về cột phải."},
-  {cat: "tools", phrase: "Hệ thống ẩn bảng bên / mở cấu hình cử chỉ", desc: "Ẩn/hiện cột bên phải hoặc chuyển thẳng tới tab Camera và Cử chỉ."},
-  {cat: "tools", phrase: "Hệ thống chọn tay phải / tay trái", desc: "Chọn 1 bàn tay thuận duy nhất; hệ thống bỏ qua tay còn lại để tránh nhận nhầm."},
-  {cat: "tools", phrase: "Hệ thống hiệu chỉnh 5 giây / hủy hiệu chỉnh / đặt lại hiệu chỉnh", desc: "Bắt đầu, đóng hoặc khôi phục thông số đo cỡ tay mặc định."},
-  {cat: "tools", phrase: "Hệ thống đổi file PDF / tài liệu tiếp theo / trước", desc: "Mở hộp chọn PDF mới hoặc chuyển nhanh qua các tài liệu trong kho."},
-  {cat: "tools", phrase: "Hệ thống giao diện sáng / giao diện tối / đổi giao diện", desc: "Chuyển nhanh giữa nền Tối và chế độ Đọc Sáng."},
-  {cat: "summary", phrase: "Hệ thống tóm tắt trang này / trang 5", desc: "Gọi trợ lý AI tóm tắt trang chỉ định và lưu vào khung đọc."},
-  {cat: "summary", phrase: "Hệ thống xem tóm tắt trang 5 / tất cả", desc: "Mở và chọn xem bản tóm tắt đã lưu của trang 5 hoặc tất cả."},
-  {cat: "summary", phrase: "Hệ thống tóm tắt tiếp / trước", desc: "Lật qua lại giữa các trang tóm tắt đã lưu."},
-  {cat: "summary", phrase: "Hệ thống ghim tóm tắt / bỏ tóm tắt", desc: "Ghim bản tóm tắt thành thẻ ghi chú hoặc đóng khung đọc."},
-  {cat: "summary", phrase: "Hệ thống để tóm tắt sang phải / xuống dưới", desc: "Chuyển vị trí khung đọc tóm tắt độc lập."},
-  {cat: "summary", phrase: "Hệ thống xóa tóm tắt trang 5 / xóa hết tóm tắt", desc: "Xóa bản tóm tắt trang chỉ định hoặc toàn bộ tài liệu."},
-  {cat: "voice", phrase: "Hệ thống giọng nói tự động / siêu nhanh / trình duyệt / trực tuyến / AI", desc: "Chọn bộ nhận diện giọng nói (Deepgram Nova-2 siêu nhanh, trình duyệt hoặc đám mây)."},
-  {cat: "voice", phrase: "Hệ thống bật / tắt âm thanh thông báo", desc: "Bật hoặc tắt tiếng chuông báo hoàn thành lệnh (Mute) ở góc phải thanh trên cùng."},
-  {cat: "voice", phrase: "Hệ thống bật / tắt từ khóa hệ thống · tắt mic", desc: "Bật/tắt yêu cầu gọi \"Hệ thống\" hoặc tắt hẳn micro."},
-  {cat: "voice", phrase: "Nói lại từ đầu / Hủy lệnh", desc: "Hủy câu nói dở khi đang thu âm hoặc đóng lượt nghe hiện tại."},
-  {cat: "voice", phrase: "Hệ thống khóa tay / mở khóa", desc: "Dựng thẳng cẳng tay 85°–95° và nắm chặt 0.7s để khóa/mở, hoặc ra lệnh bằng giọng nói."},
+  { cat: "nav", phrase: "Hệ thống sang trang 12", desc: "Cuộn mượt trực tiếp tới trang số 12 của PDF." },
+  { cat: "nav", phrase: "Hệ thống trang tiếp theo / trang trước", desc: "Chuyển nhanh sang trang kế tiếp hoặc trang liền trước." },
+  { cat: "nav", phrase: "Hệ thống trang đầu / trang cuối", desc: "Nhảy về trang đầu tiên hoặc trang cuối cùng." },
+  { cat: "nav", phrase: "Hệ thống tìm <từ khóa>", desc: "Tìm và đánh dấu vị trí từ khóa trong văn bản PDF." },
+  { cat: "nav", phrase: "Hệ thống kết quả tiếp / trước", desc: "Di chuyển qua các kết quả tìm kiếm vừa tìm." },
+  { cat: "nav", phrase: "Hệ thống phóng to / thu nhỏ / zoom 150%", desc: "Điều chỉnh mức thu phóng hoặc vừa toàn bộ trang, vừa chiều rộng, mặc định." },
+  { cat: "nav", phrase: "Hệ thống trình chiếu / thoát trình chiếu", desc: "Bật toàn màn hình hoặc nói \"thoát khỏi chế độ trình chiếu\" để thu gọn." },
+  { cat: "nav", phrase: "Hệ thống mở kho tài liệu / đọc ghi chú / hướng dẫn", desc: "Chuyển nhanh giữa Trang chủ, Đọc PDF, Kho tài liệu, Ghi chú và Hướng dẫn." },
+  { cat: "note", phrase: "Hệ thống highlight / chế độ đọc", desc: "Chuyển qua lại giữa chế độ Tô sáng và chế độ Đọc." },
+  { cat: "note", phrase: "Hệ thống bút vàng / chọn bút / tẩy nét", desc: "Chuyển nhanh công cụ Highlight, Bút viết hoặc Tẩy nét." },
+  { cat: "note", phrase: "Hệ thống highlight lớn / vừa / chuẩn / nét đậm / nét mảnh", desc: "Chọn nhanh từng cỡ nét (1, 2, 4, 6, 12, 16, 22) hoặc nói tăng/giảm cỡ nét." },
+  { cat: "note", phrase: "Hệ thống màu vàng / đỏ / xanh lá / xanh dương / cam / tím", desc: "Đổi màu bút hoặc màu highlight hiện tại." },
+  { cat: "note", phrase: "Hệ thống ghi chú: <nội dung>", desc: "Ghim thẻ ghi chú tại vị trí con trỏ tay gần nhất." },
+  { cat: "note", phrase: "Hệ thống xóa ghi chú số 1 / <từ khóa> trang 3", desc: "Xóa đích danh thẻ ghi chú theo số thứ tự (#1, #2...) hoặc theo từ khóa." },
+  { cat: "note", phrase: "Hệ thống xóa ghi chú trang này / hoàn tác", desc: "Xóa hết nét trên trang hiện tại hoặc khôi phục bước vừa làm." },
+  { cat: "note", phrase: "Hệ thống lưu thay đổi / tải PDF", desc: "Lưu ghi chú lên tài khoản hoặc xuất tệp PDF đã nhúng nét vẽ." },
+  { cat: "tools", phrase: "Hệ thống mở thanh công cụ / ẩn thanh công cụ", desc: "Bật hoặc thu gọn bảng công cụ nổi phía dưới khung đọc PDF." },
+  { cat: "tools", phrase: "Hệ thống bật camera / tắt camera", desc: "Khởi động hoặc dừng nhận diện bàn tay bằng webcam." },
+  { cat: "tools", phrase: "Hệ thống thu nhỏ camera / phóng to camera", desc: "Thu gọn camera thành cửa sổ nổi góc màn hình hoặc đưa về cột phải." },
+  { cat: "tools", phrase: "Hệ thống ẩn bảng bên / mở cấu hình cử chỉ", desc: "Ẩn/hiện cột bên phải hoặc chuyển thẳng tới tab Camera và Cử chỉ." },
+  { cat: "tools", phrase: "Hệ thống chọn tay phải / tay trái", desc: "Chọn 1 bàn tay thuận duy nhất; hệ thống bỏ qua tay còn lại để tránh nhận nhầm." },
+  { cat: "tools", phrase: "Hệ thống hiệu chỉnh 5 giây / hủy hiệu chỉnh / đặt lại hiệu chỉnh", desc: "Bắt đầu, đóng hoặc khôi phục thông số đo cỡ tay mặc định." },
+  { cat: "tools", phrase: "Hệ thống đổi file PDF / tài liệu tiếp theo / trước", desc: "Mở hộp chọn PDF mới hoặc chuyển nhanh qua các tài liệu trong kho." },
+  { cat: "tools", phrase: "Hệ thống giao diện sáng / giao diện tối / đổi giao diện", desc: "Chuyển nhanh giữa nền Tối và chế độ Đọc Sáng." },
+  { cat: "summary", phrase: "Hệ thống tóm tắt trang này / trang 5", desc: "Gọi trợ lý AI tóm tắt trang chỉ định và lưu vào khung đọc." },
+  { cat: "summary", phrase: "Hệ thống xem tóm tắt trang 5 / tất cả", desc: "Mở và chọn xem bản tóm tắt đã lưu của trang 5 hoặc tất cả." },
+  { cat: "summary", phrase: "Hệ thống tóm tắt tiếp / trước", desc: "Lật qua lại giữa các trang tóm tắt đã lưu." },
+  { cat: "summary", phrase: "Hệ thống ghim tóm tắt / bỏ tóm tắt", desc: "Ghim bản tóm tắt thành thẻ ghi chú hoặc đóng khung đọc." },
+  { cat: "summary", phrase: "Hệ thống để tóm tắt sang phải / xuống dưới", desc: "Chuyển vị trí khung đọc tóm tắt độc lập." },
+  { cat: "summary", phrase: "Hệ thống xóa tóm tắt trang 5 / xóa hết tóm tắt", desc: "Xóa bản tóm tắt trang chỉ định hoặc toàn bộ tài liệu." },
+  { cat: "voice", phrase: "Hệ thống giọng nói tự động / siêu nhanh / trình duyệt / trực tuyến / AI", desc: "Chọn bộ nhận diện giọng nói (Deepgram Nova-2 siêu nhanh, trình duyệt hoặc đám mây)." },
+  { cat: "voice", phrase: "Hệ thống bật / tắt âm thanh thông báo", desc: "Bật hoặc tắt tiếng chuông báo hoàn thành lệnh (Mute) ở góc phải thanh trên cùng." },
+  { cat: "voice", phrase: "Hệ thống bật / tắt từ khóa hệ thống · tắt mic", desc: "Bật/tắt yêu cầu gọi \"Hệ thống\" hoặc tắt hẳn micro." },
+  { cat: "voice", phrase: "Nói lại từ đầu / Hủy lệnh", desc: "Hủy câu nói dở khi đang thu âm hoặc đóng lượt nghe hiện tại." },
+  { cat: "voice", phrase: "Hệ thống khóa tay / mở khóa", desc: "Xòe bàn tay rồi nắm chặt thành nắm đấm giữ một nhịp để khóa/mở, hoặc ra lệnh bằng giọng nói." },
 ];
 
 function normalizeText(value) {
@@ -128,37 +143,37 @@ export function filterVoiceCommands(query = "", category = "all") {
 
 export function buildCommandItems(ctx = {}) {
   const items = [
-    {id: "view:overview", title: "Trang chủ giới thiệu", sub: "Xem tổng quan các tính năng & hướng dẫn nhanh", shortcut: "View", group: "Điều hướng"},
-    {id: "view:workspace", title: "Không gian Đọc PDF", sub: ctx.fileName ? `Đang mở: ${ctx.fileName}` : "Chưa có PDF đang mở", shortcut: "View", group: "Điều hướng"},
-    {id: "view:library", title: "Kho tài liệu cá nhân", sub: `${(ctx.documents || []).length} tài liệu trong kho`, shortcut: "View", group: "Điều hướng"},
-    {id: "view:notes", title: "Ghi chú & Tóm tắt tập trung", sub: "Đọc lại tất cả thẻ ghi chú và tóm tắt AI", shortcut: "View", group: "Điều hướng"},
-    {id: "view:guide", title: "Hướng dẫn cử chỉ & Giọng nói", sub: "Tra cứu 6 cử chỉ tay và lệnh Hệ thống", shortcut: "View", group: "Điều hướng"},
-    {id: "action:open-pdf", title: "Import / Đổi file PDF mới", sub: "Chọn file PDF từ máy tính (tối đa 50 MB)", shortcut: "PDF", group: "Tài liệu"},
-    {id: "action:toggle-theme", title: ctx.theme === "light" ? "Chuyển sang giao diện Tối" : "Chuyển sang chế độ Đọc Sáng", sub: "Thay đổi giao diện sáng / tối cho mắt", shortcut: "Theme", group: "Giao diện"},
-    {id: "action:switch-hand", title: ctx.dominantHand === "left" ? "Đổi tay điều khiển sang Tay phải" : "Đổi tay điều khiển sang Tay trái", sub: "Chỉ bám duy nhất bàn tay thuận đã chọn", shortcut: "Hand", group: "Điều khiển"},
-    {id: "action:toggle-mute", title: ctx.soundMuted ? "Bật âm thanh thông báo" : "Tắt âm thanh thông báo (Mute)", sub: "Bật hoặc tắt tiếng chuông xác nhận hoàn thành lệnh", shortcut: "Mute", group: "Âm thanh"},
-    {id: "action:start-tour", title: "Hướng dẫn nhanh 6 bước cốt lõi", sub: "Làm quen chọn 1 tay, lướt 2 ngón khép, khóa 90°, highlight, giọng nói", shortcut: "Tour", group: "Trợ giúp"},
+    { id: "view:overview", title: "Trang chủ giới thiệu", sub: "Xem tổng quan các tính năng & hướng dẫn nhanh", shortcut: "View", group: "Điều hướng" },
+    { id: "view:workspace", title: "Không gian Đọc PDF", sub: ctx.fileName ? `Đang mở: ${ctx.fileName}` : "Chưa có PDF đang mở", shortcut: "View", group: "Điều hướng" },
+    { id: "view:library", title: "Kho tài liệu cá nhân", sub: `${(ctx.documents || []).length} tài liệu trong kho`, shortcut: "View", group: "Điều hướng" },
+    { id: "view:notes", title: "Ghi chú & Tóm tắt tập trung", sub: "Đọc lại tất cả thẻ ghi chú và tóm tắt AI", shortcut: "View", group: "Điều hướng" },
+    { id: "view:guide", title: "Hướng dẫn 5 kịch bản hình động", sub: "Xem lại mô phỏng từng bước cử chỉ tay và lệnh Hệ thống", shortcut: "View", group: "Điều hướng" },
+    { id: "action:open-pdf", title: "Import / Đổi file PDF hoặc PowerPoint", sub: "Chọn file PDF hoặc PowerPoint (.pptx) từ máy (tối đa 50 MB)", shortcut: "File", group: "Tài liệu" },
+    { id: "action:toggle-theme", title: ctx.theme === "light" ? "Chuyển sang giao diện Tối" : "Chuyển sang chế độ Đọc Sáng", sub: "Thay đổi giao diện sáng / tối cho mắt", shortcut: "Theme", group: "Giao diện" },
+    { id: "action:switch-hand", title: ctx.dominantHand === "left" ? "Đổi tay điều khiển sang Tay phải" : "Đổi tay điều khiển sang Tay trái", sub: "Chỉ bám duy nhất bàn tay thuận đã chọn", shortcut: "Hand", group: "Điều khiển" },
+    { id: "action:toggle-mute", title: ctx.soundMuted ? "Bật âm thanh thông báo" : "Tắt âm thanh thông báo (Mute)", sub: "Bật hoặc tắt tiếng chuông xác nhận hoàn thành lệnh", shortcut: "Mute", group: "Âm thanh" },
+    { id: "action:start-tour", title: "Hướng dẫn nhanh từng bước (Hình động)", sub: "Chọn tay thuận và xem mô phỏng động 5 thao tác cốt lõi", shortcut: "Tour", group: "Trợ giúp" },
   ];
 
   if (ctx.hasDoc) {
     items.push(
-      {id: "action:toggle-camera", title: ctx.cameraRunning ? "Tắt Camera nhận diện" : "Bật Camera nhận diện bàn tay", sub: "Khởi động hoặc dừng nhận diện bàn tay trên máy", shortcut: "Cam", group: "Điều khiển"},
-      {id: "action:toggle-dock", title: ctx.dockOpen ? "Ẩn thanh công cụ đọc PDF" : "Mở thanh công cụ đọc PDF", sub: "Thu gọn hoặc mở rộng bảng công cụ phía dưới trang đọc", shortcut: "Dock", group: "Giao diện"},
-      {id: "action:toggle-pip", title: ctx.pipActive ? "Đưa Camera về cột phải" : "Thu nhỏ Camera nổi (PiP)", sub: "Mở rộng tối đa khung đọc PDF", shortcut: "PiP", group: "Giao diện"},
-      {id: "action:toggle-mode", title: ctx.noteMode ? "Chuyển sang chế độ Đọc" : "Chuyển sang chế độ Highlight", sub: "Tô sáng tự nắn dòng hoặc cuộn 2 ngón", shortcut: "Note", group: "Điều khiển"},
-      {id: "action:toggle-lock", title: ctx.locked ? "Mở khóa điều khiển tay" : "Khóa an toàn điều khiển tay", sub: "Chống chạm nhầm khi thuyết trình", shortcut: "Lock", group: "Điều khiển"},
-      {id: "action:calibrate", title: "Chạy hiệu chỉnh bàn tay 5 giây", sub: "Đo cỡ tay cá nhân 3 bước", shortcut: "Cal", group: "Điều khiển"},
-      {id: "action:summarize-page", title: `Tóm tắt AI trang ${ctx.currentPage || 1}`, sub: "Tự động tóm tắt nội dung trang đang đọc", shortcut: "AI", group: "AI & Note"},
-      {id: "action:save-changes", title: "Lưu thay đổi ghi chú & tiến độ", sub: "Lưu ghi chú và tiến độ vào tài khoản hoặc trình duyệt", shortcut: "Ctrl S", group: "Tài liệu"},
-      {id: "action:export-pdf", title: "Xuất file PDF kèm ghi chú", sub: "Tải xuống bản PDF đã nhúng highlight & thẻ ghi chú", shortcut: "Export", group: "Tài liệu"},
+      { id: "action:toggle-camera", title: ctx.cameraRunning ? "Tắt Camera nhận diện" : "Bật Camera nhận diện bàn tay", sub: "Khởi động hoặc dừng nhận diện bàn tay trên máy", shortcut: "Cam", group: "Điều khiển" },
+      { id: "action:toggle-dock", title: ctx.dockOpen ? "Ẩn thanh công cụ đọc PDF" : "Mở thanh công cụ đọc PDF", sub: "Thu gọn hoặc mở rộng bảng công cụ phía dưới trang đọc", shortcut: "Dock", group: "Giao diện" },
+      { id: "action:toggle-pip", title: ctx.pipActive ? "Đưa Camera về cột phải" : "Thu nhỏ Camera nổi (PiP)", sub: "Mở rộng tối đa khung đọc PDF", shortcut: "PiP", group: "Giao diện" },
+      { id: "action:toggle-mode", title: ctx.noteMode ? "Chuyển sang chế độ Đọc" : "Chuyển sang chế độ Highlight", sub: "Tô sáng tự nắn dòng hoặc cuộn 2 ngón", shortcut: "Note", group: "Điều khiển" },
+      { id: "action:toggle-lock", title: ctx.locked ? "Mở khóa điều khiển tay" : "Khóa an toàn điều khiển tay", sub: "Chống chạm nhầm khi thuyết trình", shortcut: "Lock", group: "Điều khiển" },
+      { id: "action:calibrate", title: "Chạy hiệu chỉnh bàn tay 5 giây", sub: "Đo cỡ tay cá nhân 3 bước", shortcut: "Cal", group: "Điều khiển" },
+      { id: "action:summarize-page", title: `Tóm tắt AI trang ${ctx.currentPage || 1}`, sub: "Tự động tóm tắt nội dung trang đang đọc", shortcut: "AI", group: "AI & Note" },
+      { id: "action:save-changes", title: "Lưu thay đổi ghi chú & tiến độ", sub: "Lưu ghi chú và tiến độ vào tài khoản hoặc trình duyệt", shortcut: "Ctrl S", group: "Tài liệu" },
+      { id: "action:export-pdf", title: "Xuất file PDF kèm ghi chú", sub: "Tải xuống bản PDF đã nhúng highlight & thẻ ghi chú", shortcut: "Export", group: "Tài liệu" },
     );
   }
 
   items.push(
-    {id: "action:open-study", title: "Mở bảng Ghi đánh giá thực nghiệm (CSV)", sub: "Ghi thời gian tác vụ, độ trễ, điểm SUS và xuất CSV", shortcut: "Study", group: "Đánh giá"},
+    { id: "action:open-study", title: "Mở bảng Ghi đánh giá thực nghiệm (CSV)", sub: "Ghi thời gian tác vụ, độ trễ, điểm SUS và xuất CSV", shortcut: "Study", group: "Đánh giá" },
     ctx.user
-      ? {id: "action:logout", title: `Đăng xuất (@${ctx.user.username})`, sub: "Đóng phiên tài khoản hiện tại", shortcut: "Auth", group: "Tài khoản"}
-      : {id: "action:open-auth", title: "Đăng nhập / Đăng ký tài khoản", sub: "Mở khóa đồng bộ Kho tài liệu & Cấu hình cử chỉ", shortcut: "Auth", group: "Tài khoản"},
+      ? { id: "action:logout", title: `Đăng xuất (@${ctx.user.username})`, sub: "Đóng phiên tài khoản hiện tại", shortcut: "Auth", group: "Tài khoản" }
+      : { id: "action:open-auth", title: "Đăng nhập / Đăng ký tài khoản", sub: "Mở khóa đồng bộ Kho tài liệu & Cấu hình cử chỉ", shortcut: "Auth", group: "Tài khoản" },
   );
 
   for (const doc of ctx.documents || []) {
@@ -188,7 +203,7 @@ export function filterCommandItems(items, query = "") {
     return 0;
   };
   return items
-    .map((it, idx) => ({it, idx, hay: normalizeText(`${it.title} ${it.sub} ${it.group}`)}))
+    .map((it, idx) => ({ it, idx, hay: normalizeText(`${it.title} ${it.sub} ${it.group}`) }))
     .filter(x => x.hay.includes(needle))
     .sort((a, b) => (score(b.it) - score(a.it)) || (a.idx - b.idx))
     .map(x => x.it);
@@ -209,7 +224,7 @@ export function groupNotesByPage(pages = {}, summaryPages = {}) {
     for (const s of strokes) {
       if (s?.tool === "text") {
         noteIndex += 1;
-        stickyNotes.push({noteIndex, text: s.text || ""});
+        stickyNotes.push({ noteIndex, text: s.text || "" });
       } else if (s?.tool === "highlight" || (Number.isFinite(s?.alpha) && s.alpha < 1)) {
         highlightCount += 1;
       } else {
@@ -243,10 +258,13 @@ export class UiShell {
     this.notesHubQuery = "";
     this.voiceGuideQuery = "";
     this.voiceGuideCategory = "all";
+    this.activeGuideScenario = GUIDE_SCENARIOS[0].id;
     this.tourActive = false;
     this.tourIndex = 0;
     this.dominantHand = this._loadDominantHand();
     this._tourRepositionTimer = null;
+    this._tourDemoStage = null;
+    this._guideDemoStage = null;
     this._cmdItems = [];
     this._cmdFiltered = [];
     this._cmdIndex = 0;
@@ -276,7 +294,7 @@ export class UiShell {
 
     const hashView = String(window.location.hash || "").replace(/^#/, "");
     const initialView = VALID_VIEWS.includes(hashView) ? hashView : "overview";
-    this.activateView(initialView, {updateHash: false, skipCallback: true});
+    this.activateView(initialView, { updateHash: false, skipCallback: true });
     document.fonts?.ready?.then(() => this.syncNavPill());
   }
 
@@ -295,12 +313,14 @@ export class UiShell {
     this.theme = theme === "light" ? "light" : "dark";
     document.documentElement.dataset.theme = this.theme;
     if (persist) {
-      try { localStorage.setItem(THEME_STORAGE_KEY, this.theme); } catch {}
+      try { localStorage.setItem(THEME_STORAGE_KEY, this.theme); } catch { }
     }
     const btn = this._el("themeToggleButton");
     if (btn) {
       btn.title = this.theme === "light" ? "Chuyển sang giao diện Tối" : "Chuyển sang chế độ Đọc Sáng";
     }
+    this._tourDemoStage?.render?.();
+    this._guideDemoStage?.render?.();
     if (notify) this.cb.onThemeChange?.(this.theme);
   }
 
@@ -308,12 +328,12 @@ export class UiShell {
     this._applyTheme(this.theme === "light" ? "dark" : "light", true, true);
   }
 
-  setTheme(mode, {notify = true, persist = true} = {}) {
+  setTheme(mode, { notify = true, persist = true } = {}) {
     if (mode === "light" || mode === "dark") this._applyTheme(mode, persist, notify);
     else this.toggleTheme();
   }
 
-  activateView(viewName, {updateHash = true, skipCallback = false} = {}) {
+  activateView(viewName, { updateHash = true, skipCallback = false } = {}) {
     const target = VALID_VIEWS.includes(viewName) ? viewName : "overview";
     this.currentView = target;
 
@@ -329,10 +349,17 @@ export class UiShell {
     }
 
     if (updateHash) {
-      try { history.replaceState(null, "", `#${target}`); } catch {}
+      try { history.replaceState(null, "", `#${target}`); } catch { }
     }
     requestAnimationFrame(() => this.syncNavPill());
     if (target === "notes") this.renderNotesHub();
+    if (target === "guide") {
+      this._guideDemoStage?.setHand(this.dominantHand);
+      this._guideDemoStage?.start();
+    } else {
+      this._guideDemoStage?.stop();
+      if (!this.tourActive) stopVoiceSample();
+    }
     if (!skipCallback) this.cb.onViewChange?.(target);
   }
 
@@ -359,7 +386,7 @@ export class UiShell {
       link.addEventListener("click", event => {
         event.preventDefault();
         this.activateView(link.dataset.navView);
-        window.scrollTo({top: 0, behavior: "smooth"});
+        window.scrollTo({ top: 0, behavior: "smooth" });
       });
     }
     for (const btn of document.querySelectorAll("[data-go-view]")) {
@@ -369,7 +396,7 @@ export class UiShell {
     this._el("heroOpenWorkspaceBtn")?.addEventListener("click", () => this.activateView("workspace"));
     this._el("heroExploreGuideBtn")?.addEventListener("click", () => this.activateView("guide"));
 
-    window.addEventListener("resize", () => this.syncNavPill(), {passive: true});
+    window.addEventListener("resize", () => this.syncNavPill(), { passive: true });
     window.addEventListener("hashchange", () => {
       const h = String(window.location.hash || "").replace(/^#/, "");
       if (VALID_VIEWS.includes(h) && h !== this.currentView) this.activateView(h);
@@ -406,7 +433,7 @@ export class UiShell {
       dot.addEventListener("click", () => {
         const idx = dot.dataset.storyDot;
         const targetScreen = screens.find(s => s.dataset.storyIndex === idx);
-        targetScreen?.scrollIntoView({behavior: "smooth", block: "start"});
+        targetScreen?.scrollIntoView({ behavior: "smooth", block: "start" });
       });
     }
 
@@ -425,7 +452,7 @@ export class UiShell {
             revealObs.unobserve(entry.target);
           }
         }
-      }, {threshold: 0.12});
+      }, { threshold: 0.12 });
       for (const el of revealNodes) revealObs.observe(el);
 
       const dotObs = new IntersectionObserver(entries => {
@@ -435,7 +462,7 @@ export class UiShell {
             for (const d of dots) d.classList.toggle("is-active", d.dataset.storyDot === idx);
           }
         }
-      }, {threshold: 0.45});
+      }, { threshold: 0.45 });
       for (const s of screens) dotObs.observe(s);
     }
 
@@ -554,16 +581,16 @@ export class UiShell {
       lastX = event.clientX;
       lastY = event.clientY;
       if (!rafId) rafId = requestAnimationFrame(flush);
-    }, {passive: true});
+    }, { passive: true });
   }
 
   setInspectorTab(tab) {
     const allowed = ["camera", "prefs", "study"];
     this.inspectorTab = allowed.includes(tab) ? tab : "camera";
     const map = {
-      camera: {btn: this._el("inspectorTabCamera"), panel: this._el("cameraInspectorPanel")},
-      prefs: {btn: this._el("inspectorTabPrefs"), panel: this._el("preferencesPanel")},
-      study: {btn: this._el("inspectorTabStudy"), panel: this._el("studyPanel")},
+      camera: { btn: this._el("inspectorTabCamera"), panel: this._el("cameraInspectorPanel") },
+      prefs: { btn: this._el("inspectorTabPrefs"), panel: this._el("preferencesPanel") },
+      study: { btn: this._el("inspectorTabStudy"), panel: this._el("studyPanel") },
     };
     for (const [key, entry] of Object.entries(map)) {
       const active = key === this.inspectorTab;
@@ -708,7 +735,7 @@ export class UiShell {
       const text = input?.value?.trim() || "";
       const page = Math.max(1, Number(pageEl?.value) || this._notesSnapshot.currentPage || 1);
       if (!text) return;
-      if (this.cb.onNotesHubQuickAdd?.({page, text})) {
+      if (this.cb.onNotesHubQuickAdd?.({ page, text })) {
         input.value = "";
       }
     });
@@ -750,7 +777,7 @@ export class UiShell {
     }
     for (const d of snap.libraryDocuments || []) {
       if (d.document_id !== snap.documentId) {
-        docs.push({...d, isOpen: false});
+        docs.push({ ...d, isOpen: false });
       }
     }
 
@@ -866,7 +893,7 @@ export class UiShell {
         delBtn.className = "button danger-outline compact-btn";
         delBtn.textContent = "Xóa";
         delBtn.addEventListener("click", () => {
-          this.cb.onNotesHubDeleteSticky?.({page: g.page, noteIndex: note.noteIndex});
+          this.cb.onNotesHubDeleteSticky?.({ page: g.page, noteIndex: note.noteIndex });
         });
         row.append(body, delBtn);
         card.appendChild(row);
@@ -944,6 +971,61 @@ export class UiShell {
     }
   }
 
+  _bindVoiceSampleButton(btn, getText) {
+    if (!btn) return;
+    btn.addEventListener("click", () => {
+      if (btn.dataset.speaking === "1") {
+        stopVoiceSample();
+        btn.dataset.speaking = "0";
+        btn.textContent = btn.dataset.idleLabel || "🔊 Nghe đọc mẫu";
+        return;
+      }
+      const idleLabel = btn.dataset.idleLabel || btn.textContent || "🔊 Nghe đọc mẫu";
+      btn.dataset.idleLabel = idleLabel;
+      const ok = speakVoiceSample(getText(), {
+        onStart: () => {
+          btn.dataset.speaking = "1";
+          btn.textContent = "⏹ Dừng đọc";
+        },
+        onEnd: () => {
+          btn.dataset.speaking = "0";
+          btn.textContent = idleLabel;
+        },
+        onUnsupported: () => {
+          btn.dataset.speaking = "0";
+          btn.textContent = "Trình duyệt chưa hỗ trợ giọng đọc";
+          setTimeout(() => { btn.textContent = idleLabel; }, 2200);
+        },
+      });
+      if (!ok) {
+        btn.dataset.speaking = "0";
+      }
+    });
+  }
+
+  _renderPhasePills(container, stage, activeIndex) {
+    if (!container || !stage) return;
+    const sc = stage.getScenario();
+    const pills = sc.phases.map((ph, idx) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = `demo-phase-pill${idx === activeIndex ? " is-active" : ""}`;
+      b.textContent = ph.label;
+      b.setAttribute("aria-pressed", String(idx === activeIndex));
+      b.addEventListener("click", () => {
+        stage.setPhase(idx, { pause: false });
+      });
+      return b;
+    });
+    container.replaceChildren(...pills);
+  }
+
+  _syncPlayButton(btn, playing) {
+    if (!btn) return;
+    btn.textContent = playing ? "⏸ Tạm dừng" : "▶ Phát tiếp";
+    btn.setAttribute("aria-pressed", String(playing));
+  }
+
   _bindGuide() {
     const searchEl = this._el("guideVoiceSearch");
     const catBtns = [...document.querySelectorAll("[data-voice-cat]")];
@@ -961,6 +1043,146 @@ export class UiShell {
       });
     }
     this.renderVoiceGuide();
+    this._bindGuideStudio();
+  }
+
+  _bindGuideStudio() {
+    const tabsWrap = this._el("guideScenarioTabs");
+    const canvas = this._el("guideDemoCanvas");
+    if (!tabsWrap || !canvas) return;
+
+    this._guideDemoStage = new GestureDemoStage(canvas, {
+      scenarioId: this.activeGuideScenario,
+      hand: this.dominantHand,
+      compact: false,
+      onPhaseChange: (phaseIdx, sc) => this._syncGuidePhaseUi(phaseIdx, sc),
+    });
+
+    const tabEls = GUIDE_SCENARIOS.map(sc => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `guide-scenario-tab${sc.id === this.activeGuideScenario ? " is-active" : ""}`;
+      btn.dataset.guideScenario = sc.id;
+      btn.setAttribute("role", "tab");
+      btn.setAttribute("aria-selected", String(sc.id === this.activeGuideScenario));
+
+      const num = document.createElement("span");
+      num.className = "guide-scenario-num";
+      num.textContent = sc.number;
+      const lbl = document.createElement("span");
+      lbl.className = "guide-scenario-label";
+      lbl.textContent = sc.shortTitle;
+      btn.append(num, lbl);
+      btn.addEventListener("click", () => this.selectGuideScenario(sc.id));
+      return btn;
+    });
+    tabsWrap.replaceChildren(...tabEls);
+
+    for (const btn of [this._el("guideHandLeft"), this._el("guideHandRight")]) {
+      btn?.addEventListener("click", () => {
+        const picked = btn.dataset.guideHand === "left" ? "left" : "right";
+        this.setDominantHandUi(picked);
+        this.cb.onPickDominantHand?.(picked);
+      });
+    }
+
+    const playBtn = this._el("guidePlayBtn");
+    playBtn?.addEventListener("click", () => {
+      const playing = this._guideDemoStage?.togglePlay();
+      this._syncPlayButton(playBtn, Boolean(playing));
+    });
+
+    this._bindVoiceSampleButton(this._el("guideVoiceSampleBtn"), () => (
+      getDemoScenario(this.activeGuideScenario).voiceSampleText || GUIDE_SCENARIOS[4].voiceSampleText
+    ));
+
+    this._el("guideOpenScenarioTourBtn")?.addEventListener("click", () => {
+      if (this.cb.onStartSimulation) {
+        this.cb.onStartSimulation({ scenarioId: this.activeGuideScenario, fromStart: false });
+        return;
+      }
+      const idx = ONBOARDING_STEPS.findIndex(s => s.demoScenario === this.activeGuideScenario);
+      this.startOnboardingTour(idx >= 0 ? idx : 1);
+    });
+
+    this.selectGuideScenario(this.activeGuideScenario, { autoplay: false });
+  }
+
+  selectGuideScenario(scenarioId, { autoplay = true } = {}) {
+    const sc = GUIDE_SCENARIOS.find(s => s.id === scenarioId) || GUIDE_SCENARIOS[0];
+    this.activeGuideScenario = sc.id;
+    stopVoiceSample();
+
+    for (const btn of document.querySelectorAll("#guideScenarioTabs [data-guide-scenario]")) {
+      const active = btn.dataset.guideScenario === sc.id;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-selected", String(active));
+    }
+
+    if (this._el("guideStageBadge")) this._el("guideStageBadge").textContent = sc.badge;
+    if (this._el("guideScenarioTitle")) this._el("guideScenarioTitle").textContent = sc.title;
+    if (this._el("guideScenarioSummary")) this._el("guideScenarioSummary").textContent = sc.summary;
+    if (this._el("guideTipGood")) this._el("guideTipGood").textContent = sc.tipGood;
+    if (this._el("guideTipAvoid")) this._el("guideTipAvoid").textContent = sc.tipAvoid;
+
+    const voiceBtn = this._el("guideVoiceSampleBtn");
+    if (voiceBtn) {
+      voiceBtn.hidden = !sc.voiceSampleText;
+      voiceBtn.dataset.speaking = "0";
+      voiceBtn.textContent = "🔊 Nghe đọc mẫu";
+    }
+
+    const stepList = this._el("guideStepList");
+    if (stepList) {
+      const items = sc.phases.map((ph, idx) => {
+        const li = document.createElement("li");
+        li.className = `guide-step-item${idx === 0 ? " is-active" : ""}`;
+        li.dataset.stepIndex = String(idx);
+        li.tabIndex = 0;
+
+        const badge = document.createElement("span");
+        badge.className = "guide-step-num";
+        badge.textContent = String(idx + 1);
+
+        const body = document.createElement("div");
+        body.className = "guide-step-body";
+        const strong = document.createElement("strong");
+        strong.textContent = ph.title;
+        const p = document.createElement("p");
+        p.textContent = ph.desc;
+        body.append(strong, p);
+
+        li.append(badge, body);
+        const activate = () => {
+          this._guideDemoStage?.setPhase(idx, { pause: false });
+          this._syncPlayButton(this._el("guidePlayBtn"), Boolean(this._guideDemoStage?.playing));
+        };
+        li.addEventListener("click", activate);
+        li.addEventListener("keydown", ev => {
+          if (ev.key === "Enter" || ev.key === " ") {
+            ev.preventDefault();
+            activate();
+          }
+        });
+        return li;
+      });
+      stepList.replaceChildren(...items);
+    }
+
+    if (this._guideDemoStage) {
+      this._guideDemoStage.setHand(this.dominantHand);
+      this._guideDemoStage.setScenario(sc.id, { phaseIndex: 0, play: true });
+      this._syncPlayButton(this._el("guidePlayBtn"), true);
+      if (autoplay && this.currentView === "guide") this._guideDemoStage.start();
+    }
+  }
+
+  _syncGuidePhaseUi(phaseIdx, sc) {
+    this._renderPhasePills(this._el("guidePhasePills"), this._guideDemoStage, phaseIdx);
+    for (const item of document.querySelectorAll("#guideStepList .guide-step-item")) {
+      item.classList.toggle("is-active", Number(item.dataset.stepIndex) === phaseIdx);
+    }
+    this._syncPlayButton(this._el("guidePlayBtn"), Boolean(this._guideDemoStage?.playing));
   }
 
   renderVoiceGuide() {
@@ -1098,7 +1320,7 @@ export class UiShell {
       return btn;
     });
     list.replaceChildren(...buttons);
-    list.children[this._cmdIndex]?.scrollIntoView?.({block: "nearest"});
+    list.children[this._cmdIndex]?.scrollIntoView?.({ block: "nearest" });
   }
 
   _loadDominantHand() {
@@ -1120,8 +1342,16 @@ export class UiShell {
     qRight?.classList.toggle("is-active", this.dominantHand === "right");
     qLeft?.setAttribute("aria-pressed", String(this.dominantHand === "left"));
     qRight?.setAttribute("aria-pressed", String(this.dominantHand === "right"));
+    const gLeft = this._el("guideHandLeft");
+    const gRight = this._el("guideHandRight");
+    gLeft?.classList.toggle("is-active", this.dominantHand === "left");
+    gRight?.classList.toggle("is-active", this.dominantHand === "right");
+    gLeft?.setAttribute("aria-pressed", String(this.dominantHand === "left"));
+    gRight?.setAttribute("aria-pressed", String(this.dominantHand === "right"));
     const camSel = this._el("cameraHandSelect");
     if (camSel) camSel.value = this.dominantHand;
+    this._tourDemoStage?.setHand(this.dominantHand);
+    this._guideDemoStage?.setHand(this.dominantHand);
   }
 
   getOnboardingStorageKey() {
@@ -1142,8 +1372,36 @@ export class UiShell {
   }
 
   _bindOnboarding() {
-    this._el("startTourButton")?.addEventListener("click", () => this.startOnboardingTour(0));
-    this._el("guideStartTourBtn")?.addEventListener("click", () => this.startOnboardingTour(0));
+    this._el("startTourButton")?.addEventListener("click", () => {
+      if (this.cb.onStartSimulation) {
+        this.cb.onStartSimulation({ scenarioId: null, fromStart: true });
+      } else {
+        this.startOnboardingTour(0);
+      }
+    });
+    this._el("guideStartTourBtn")?.addEventListener("click", () => {
+      if (this.cb.onStartSimulation) {
+        this.cb.onStartSimulation({ scenarioId: null, fromStart: true });
+      } else {
+        this.startOnboardingTour(0);
+      }
+    });
+    const tourCanvas = this._el("onboardingDemoCanvas");
+    if (tourCanvas) {
+      this._tourDemoStage = new GestureDemoStage(tourCanvas, {
+        scenarioId: "hand",
+        hand: this.dominantHand,
+        compact: true,
+        onPhaseChange: (phaseIdx, sc) => this._syncTourPhaseUi(phaseIdx, sc),
+      });
+    }
+    const tourPlayBtn = this._el("onboardingPlayBtn");
+    tourPlayBtn?.addEventListener("click", () => {
+      const playing = this._tourDemoStage?.togglePlay();
+      this._syncPlayButton(tourPlayBtn, Boolean(playing));
+    });
+    this._bindVoiceSampleButton(this._el("onboardingVoiceSampleBtn"), () => GUIDE_SCENARIOS[4].voiceSampleText);
+
     this.setDominantHandUi(this.dominantHand);
     this._el("onboardingSkipBtn")?.addEventListener("click", () => this.closeOnboardingTour(true));
     this._el("onboardingPrevBtn")?.addEventListener("click", () => {
@@ -1183,31 +1441,58 @@ export class UiShell {
     }
   }
 
+  _syncTourPhaseUi(phaseIdx, sc) {
+    const playBtn = this._el("onboardingPlayBtn");
+    const pillsWrap = this._el("onboardingPhasePills");
+    const showControls = (sc?.phases?.length || 0) > 1 || Boolean(sc?.voiceSampleText);
+    if (playBtn) playBtn.hidden = !showControls;
+    if (pillsWrap) pillsWrap.hidden = !showControls;
+    if (showControls) {
+      this._renderPhasePills(pillsWrap, this._tourDemoStage, phaseIdx);
+      this._syncPlayButton(playBtn, Boolean(this._tourDemoStage?.playing));
+    }
+    const caption = this._el("onboardingPhaseCaption");
+    const phase = sc?.phases?.[phaseIdx];
+    if (caption && phase) {
+      const strong = document.createElement("strong");
+      strong.textContent = `${phase.label} · ${phase.title}: `;
+      const span = document.createElement("span");
+      span.textContent = phase.desc;
+      caption.replaceChildren(strong, span);
+    }
+  }
+
   startOnboardingTour(startIndex = 0) {
     if (!this._el("onboardingOverlay")) return;
     this.tourActive = true;
     this._el("onboardingOverlay").hidden = false;
     this.setDominantHandUi(this.dominantHand);
     this.goOnboardingStep(startIndex);
+    this._tourDemoStage?.start();
+  }
+
+  markOnboardingSeen() {
+    try {
+      localStorage.setItem(this.getOnboardingStorageKey(), "1");
+      localStorage.setItem("gesture-onboarding-v1", "1");
+    } catch { }
   }
 
   closeOnboardingTour(markSeen = true) {
     this.tourActive = false;
     clearTimeout(this._tourRepositionTimer);
+    this._tourDemoStage?.stop();
+    stopVoiceSample();
     const overlay = this._el("onboardingOverlay");
     if (overlay) overlay.hidden = true;
-    if (markSeen) {
-      try {
-        localStorage.setItem(this.getOnboardingStorageKey(), "1");
-        localStorage.setItem("gesture-onboarding-v1", "1");
-      } catch {}
-    }
+    if (markSeen) this.markOnboardingSeen();
   }
 
   goOnboardingStep(index) {
     const clamped = Math.max(0, Math.min(ONBOARDING_STEPS.length - 1, Number(index) || 0));
     this.tourIndex = clamped;
     const step = ONBOARDING_STEPS[clamped];
+    stopVoiceSample();
     this.cb.onPrepareTourStep?.(step, clamped);
 
     const badge = this._el("onboardingStepBadge");
@@ -1215,21 +1500,36 @@ export class UiShell {
     const desc = this._el("onboardingDesc");
     const example = this._el("onboardingExample");
     const handPicker = this._el("onboardingHandPicker");
+    const voiceSampleBtn = this._el("onboardingVoiceSampleBtn");
     const prevBtn = this._el("onboardingPrevBtn");
     const nextBtn = this._el("onboardingNextBtn");
 
     if (badge) badge.textContent = step.badge;
     if (title) title.textContent = step.title;
     if (desc) desc.textContent = step.desc;
-    if (example) example.textContent = step.example;
+    if (example) {
+      example.textContent = step.example || "";
+      example.hidden = true;
+    }
     if (handPicker) handPicker.hidden = step.id !== "hand";
+    if (voiceSampleBtn) {
+      voiceSampleBtn.hidden = step.demoScenario !== "voice";
+      voiceSampleBtn.dataset.speaking = "0";
+      voiceSampleBtn.textContent = "🔊 Nghe mẫu";
+    }
     if (prevBtn) prevBtn.hidden = clamped === 0;
     if (nextBtn) {
-      if (clamped === 0) nextBtn.textContent = "Bắt đầu hướng dẫn 6 bước →";
-      else if (clamped >= ONBOARDING_STEPS.length - 1) nextBtn.textContent = "Hoàn tất ✓";
-      else nextBtn.textContent = "Tiếp theo →";
+      if (clamped === 0) nextBtn.textContent = "Bắt đầu xem 6 bước →";
+      else if (clamped >= ONBOARDING_STEPS.length - 1) nextBtn.textContent = "Bắt đầu dùng ngay ✓";
+      else nextBtn.textContent = "Bước tiếp theo →";
     }
     this.setDominantHandUi(this.dominantHand);
+
+    if (this._tourDemoStage) {
+      this._tourDemoStage.setHand(this.dominantHand);
+      this._tourDemoStage.setScenario(step.demoScenario || "scroll", { phaseIndex: 0, play: true });
+      if (this.tourActive) this._tourDemoStage.start();
+    }
 
     clearTimeout(this._tourRepositionTimer);
     if (typeof requestAnimationFrame === "function") {
@@ -1255,13 +1555,13 @@ export class UiShell {
     const target = step.targetId ? this._el(step.targetId) : null;
     const rect = target?.getBoundingClientRect?.();
     const visible = Boolean(rect && rect.width > 0 && rect.height > 0);
+    const cw = Math.min(580, vw - 28);
 
     if (!visible) {
       if (dim) dim.hidden = false;
       if (spotlight) spotlight.hidden = true;
       if (arrow) arrow.hidden = true;
-      const cw = Math.min(500, vw - 28);
-      const ch = card.offsetHeight || 290;
+      const ch = card.offsetHeight || 420;
       card.style.left = `${Math.max(14, Math.round((vw - cw) / 2))}px`;
       card.style.top = `${Math.max(14, Math.round((vh - ch) / 2))}px`;
       return;
@@ -1282,7 +1582,10 @@ export class UiShell {
       spotlight.style.height = `${sh}px`;
     }
 
-    const placeCardBelow = sy + sh / 2 < vh * 0.54;
+    const ch = card.offsetHeight || 420;
+    const spaceBelow = vh - (sy + sh) - 58;
+    const spaceAbove = sy - 58;
+    const placeCardBelow = spaceBelow >= ch || spaceBelow >= spaceAbove;
     if (arrow) {
       arrow.hidden = false;
       const ax = Math.max(16, Math.min(vw - 52, Math.round(sx + sw / 2 - 18)));
@@ -1297,15 +1600,12 @@ export class UiShell {
       }
     }
 
-    const cw = Math.min(500, vw - 28);
-    const ch = card.offsetHeight || 260;
     let cx = Math.round(sx + sw / 2 - cw / 2);
     cx = Math.max(14, Math.min(vw - cw - 14, cx));
-    let cy = placeCardBelow ? sy + sh + 54 : sy - ch - 54;
-    if (cy < 14) cy = Math.min(vh - ch - 14, sy + sh + 54);
-    if (cy + ch > vh - 14) cy = Math.max(14, sy - ch - 54);
-    cy = Math.max(14, Math.min(vh - ch - 14, cy));
+    let cy = placeCardBelow ? sy + sh + 48 : sy - ch - 48;
+    cy = Math.max(12, Math.min(vh - ch - 12, cy));
     card.style.left = `${cx}px`;
     card.style.top = `${cy}px`;
+    this._tourDemoStage?.render?.();
   }
 }
